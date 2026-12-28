@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Mani Fire</string>
+    <string name="accessibility_description">Detects visible Ola ride offer amounts and alerts when the amount meets your minimum. It does not press Accept.</string>
+</resources>
