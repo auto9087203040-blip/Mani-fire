@@ -4,34 +4,87 @@ import android.accessibilityservice.AccessibilityService
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.graphics.PixelFormat
 import android.os.Build
+import android.provider.Settings
+import android.view.Gravity
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.TextView
 import android.widget.Toast
 
 class OlaAssistService : AccessibilityService() {
     private var lastAlertAt = 0L
     private var lastAlertAmount = -1
     private val channelId = "ola_offer_alerts"
+    private val prefs by lazy { getSharedPreferences("mani_fire", MODE_PRIVATE) }
+    private var windowManager: WindowManager? = null
+    private var bubble: TextView? = null
+    private var bubbleParams: WindowManager.LayoutParams? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                channelId,
-                "Ola ride offer alerts",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Alerts when an accessible Ola offer is ₹100 or more"
-                enableVibration(true)
-            }
+            val channel = NotificationChannel(channelId, "Ola ride offer alerts", NotificationManager.IMPORTANCE_HIGH)
+                .apply { description = "Alerts for accessible Ola offers of ₹100 or more"; enableVibration(true) }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+        createBubbleIfAllowed()
+        refreshBubble()
+    }
+
+    private fun createBubbleIfAllowed() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !Settings.canDrawOverlays(this)) return
+        if (bubble != null) return
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val view = TextView(this).apply {
+            text = "MF\nOFF"
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+            setBackgroundColor(0xFF555555.toInt())
+            setPadding(18, 14, 18, 14)
+            setOnClickListener {
+                val next = !prefs.getBoolean("monitor_on", false)
+                prefs.edit().putBoolean("monitor_on", next).apply()
+                refreshBubble()
+                Toast.makeText(this@OlaAssistService, if (next) "Mani Fire ON" else "Mani Fire OFF", Toast.LENGTH_SHORT).show()
+            }
+        }
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = 24
+            y = 180
+        }
+        try {
+            windowManager?.addView(view, params)
+            bubble = view
+            bubbleParams = params
+        } catch (_: Exception) { }
+    }
+
+    private fun refreshBubble() {
+        val enabled = prefs.getBoolean("monitor_on", false)
+        bubble?.apply {
+            text = if (enabled) "MF\nON" else "MF\nOFF"
+            setBackgroundColor(if (enabled) 0xFF16833B.toInt() else 0xFF555555.toInt())
+            visibility = android.view.View.VISIBLE
         }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null) return
-        if (event.packageName?.toString() != "com.olacabs.oladriver") return
+        refreshBubble()
+        if (!prefs.getBoolean("monitor_on", false)) return
+        if (event?.packageName?.toString() != "com.olacabs.oladriver") return
         val root = rootInActiveWindow ?: return
         val text = StringBuilder()
         collectText(root, text, 0)
@@ -46,20 +99,12 @@ class OlaAssistService : AccessibilityService() {
 
     private fun sendOfferAlert(amount: Int) {
         val manager = getSystemService(NotificationManager::class.java)
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, channelId)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }.setSmallIcon(android.R.drawable.ic_dialog_info)
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, channelId)
+            else @Suppress("DEPRECATION") Notification.Builder(this)
+        val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Ola offer detected: ₹$amount")
-            .setContentText("₹100+ offer found. Review the ride and tap Accept yourself.")
-            .setStyle(Notification.BigTextStyle().bigText(
-                "Mani Fire detected an accessible Ola fare of ₹$amount. Check the pickup, drop and other details, then tap Accept yourself if you want the ride."
-            ))
-            .setAutoCancel(true)
-            .build()
-
+            .setContentText("₹100+ offer found. Review the trip and tap Accept yourself.")
+            .setAutoCancel(true).build()
         try {
             manager.notify(1001, notification)
         } catch (_: SecurityException) {
@@ -80,4 +125,10 @@ class OlaAssistService : AccessibilityService() {
     }
 
     override fun onInterrupt() = Unit
+
+    override fun onDestroy() {
+        try { bubble?.let { windowManager?.removeView(it) } } catch (_: Exception) { }
+        bubble = null
+        super.onDestroy()
+    }
 }
