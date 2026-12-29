@@ -1,13 +1,16 @@
 package com.mani.manifire
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,9 +33,25 @@ class MainActivity : Activity() {
             text = "Open Ola"
             setOnClickListener {
                 val launch = packageManager.getLaunchIntentForPackage("com.olacabs.oladriver")
-                if (launch != null) startActivity(launch)
+                if (launch != null) {
+                    try {
+                        startActivity(launch)
+                    } catch (_: ActivityNotFoundException) {
+                        openOlaStore()
+                    }
+                } else {
+                    openOlaStore()
+                }
             }
         })
-        setContentView(layout)
+    }
+
+    private fun openOlaStore() {
+        Toast.makeText(this, "Ola Driver app not found. Opening Play Store.", Toast.LENGTH_LONG).show()
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.olacabs.oladriver")))
+        } catch (_: ActivityNotFoundException) {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.olacabs.oladriver")))
+        }
     }
 }
