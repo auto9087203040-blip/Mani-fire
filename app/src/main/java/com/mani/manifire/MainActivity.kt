@@ -81,15 +81,7 @@ class MainActivity : Activity() {
             text = "Enable Accessibility"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         })
-        layout.addView(Button(this).apply {
-            text = "Open Ola"
-            setOnClickListener {
-                val launch = packageManager.getLaunchIntentForPackage("com.olacabs.oladriver")
-                if (launch != null) {
-                    try { startActivity(launch) } catch (_: ActivityNotFoundException) { openOlaStore() }
-                } else openOlaStore()
-            }
-        })
+
         layout.addView(TextView(this).apply {
             text = "\nWhen ON, Mani Fire checks Ola offers and attempts to tap the visible ACCEPT control for fares of ₹80 or more. If Ola does not expose that control to Android Accessibility, it sends an alert for manual acceptance. The floating bubble switches monitoring OFF."
             textSize = 14f
