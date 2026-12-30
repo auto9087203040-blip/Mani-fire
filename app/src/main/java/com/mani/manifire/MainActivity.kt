@@ -14,6 +14,8 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
+import android.text.InputType
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -113,15 +115,29 @@ class MainActivity : Activity() {
         fareInfo.addView(text("Minimum fare", 17f, ink, true))
         fareInfo.addView(text("Offers below this amount are ignored", 12f, muted))
         fareCard.addView(fareInfo)
-        fareCard.addView(TextView(this).apply {
-            text = "₹80"
-            textSize = 25f
-            typeface = Typeface.DEFAULT_BOLD
+        val fareInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            textSize = 22f
             setTextColor(darkGreen)
             gravity = Gravity.CENTER
-            setPadding(dp(16), dp(10), dp(16), dp(10))
-            background = rounded(paleGreen, 16)
-        })
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = rounded(paleGreen, 14)
+            setText(prefs.getInt("minimum_fare", 80).toString())
+        }
+        fareCard.addView(fareInput, LinearLayout.LayoutParams(dp(82), dp(52)))
+        fareCard.addView(Button(this).apply {
+            text = "Save"
+            isAllCaps = false
+            setOnClickListener {
+                val amount = fareInput.text.toString().toIntOrNull()
+                if (amount == null || amount < 1) Toast.makeText(this@MainActivity, "Enter a valid amount", Toast.LENGTH_SHORT).show()
+                else {
+                    prefs.edit().putInt("minimum_fare", amount).apply()
+                    Toast.makeText(this@MainActivity, "Minimum fare saved: ₹$amount", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }, LinearLayout.LayoutParams(dp(76), dp(48)))
         page.addView(fareCard)
 
         val appsCard = LinearLayout(this).apply {
@@ -179,7 +195,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
 
-        val note = text("Minimum fare: ₹80. Diagnostic mode reads fare information only; it does not tap ACCEPT.", 12f, muted)
+        val note = text("Rapido and RedTaxi auto-accept at or above your saved minimum fare. Ola remains diagnostic-only.", 12f, muted)
         note.gravity = Gravity.CENTER
         note.setPadding(dp(8), dp(18), dp(8), 0)
         page.addView(note)
