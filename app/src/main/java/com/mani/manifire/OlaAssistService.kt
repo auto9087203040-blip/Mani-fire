@@ -160,7 +160,7 @@ class OlaAssistService : AccessibilityService() {
             "com.rapido.rider" -> "Rapido"
             "com.ind.redtaxi.driverapp" -> "RedTaxi"
             "com.ubercab.driver" -> "Uber"
-            "com.vaigaimeter.vaigaimeterauto" -> "Vaigai Meter"
+            "com.vaigaimeter.vaigaimeterauto" -> "Vaigai Rider"
             else -> return
         }
         val prefKey = when (appName) {
@@ -171,6 +171,7 @@ class OlaAssistService : AccessibilityService() {
             else -> "app_vaigai"
         }
         if (!prefs.getBoolean(prefKey, true)) return
+        if (appName == "Vaigai Rider" && !prefs.getBoolean("vaigai_rider_enabled", true)) return
         // Never read Mani Fire's own foreground screen. Read only a window owned by
         // the driver app that raised this event, and require a real Accept control.
         val root = try {
@@ -201,10 +202,10 @@ class OlaAssistService : AccessibilityService() {
         }
 
         val fare = findFareAmount(summary)
-        val distanceKm = if (appName == "Vaigai Meter") findDropDistanceKm(summary) else findDistanceKm(summary)
+        val distanceKm = if (appName == "Vaigai Rider") findDropDistanceKm(summary) else findDistanceKm(summary)
         val minimumFare = prefs.getInt("minimum_fare", 0).coerceAtLeast(0)
         val minimumKm = prefs.getFloat("vaigai_min_km", 5f).coerceAtLeast(0.1f)
-        val eligible = if (appName == "Vaigai Meter") distanceKm != null && distanceKm >= minimumKm
+        val eligible = if (appName == "Vaigai Rider") distanceKm != null && distanceKm >= minimumKm
             else fare != null && fare >= minimumFare
         var acceptResult = "Auto-accept: not attempted"
         var preservePreviousDiagnostic = false
