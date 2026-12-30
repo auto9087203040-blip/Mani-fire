@@ -304,7 +304,10 @@ class MainActivity : Activity() {
         toggle.background = rounded(if (enabled) Color.rgb(174, 64, 55) else green, 24)
         status.text = if (enabled) "ON  •  Diagnostic mode" else "OFF  •  Monitoring paused"
         status.setTextColor(if (enabled) green else muted)
-        diagnostic.text = prefs.getString("diagnostic_last_event", "Waiting for Android events...")
+        val currentDiagnostic = prefs.getString("diagnostic_last_event", "Waiting for Android events...") ?: "Waiting for Android events..."
+        val lastFailure = prefs.getString("diagnostic_last_failure", null)
+        diagnostic.text = if (lastFailure.isNullOrBlank()) currentDiagnostic
+            else "$currentDiagnostic\n\nLast detection issue (kept separately):\n$lastFailure"
         if (::rideHistory.isInitialized) rideHistory.text = buildRideHistoryText()
     }
 
