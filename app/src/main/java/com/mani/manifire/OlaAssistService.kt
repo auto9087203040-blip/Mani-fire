@@ -8,6 +8,8 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -26,6 +28,7 @@ class OlaAssistService : AccessibilityService() {
     private val prefs by lazy { getSharedPreferences("mani_fire", MODE_PRIVATE) }
     private var windowManager: WindowManager? = null
     private var bubble: TextView? = null
+    private var bubbleParams: WindowManager.LayoutParams? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -55,21 +58,12 @@ class OlaAssistService : AccessibilityService() {
             setTextColor(0xFFFFFFFF.toInt())
             setBackgroundColor(0xFF555555.toInt())
             setPadding(18, 14, 18, 14)
-            setOnClickListener {
-                val next = !prefs.getBoolean("monitor_on", false)
-                prefs.edit().putBoolean("monitor_on", next).apply()
-                refreshBubble()
-                Toast.makeText(
-                    this@OlaAssistService,
-                    if (next) "Mani Fire ON" else "Mani Fire OFF",
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
         }
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else
             @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+        val display = resources.displayMetrics
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -77,13 +71,65 @@ class OlaAssistService : AccessibilityService() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = 24
-            y = 180
+            gravity = Gravity.TOP or Gravity.LEFT
+            x = prefs.getInt("bubble_x", (display.widthPixels * 0.72f).toInt()).coerceIn(0, display.widthPixels)
+            y = prefs.getInt("bubble_y", 180).coerceIn(0, display.heightPixels)
         }
+        view.setOnTouchListener(object : android.view.View.OnTouchListener {
+            private var downRawX = 0f
+            private var downRawY = 0f
+            private var startX = 0
+            private var startY = 0
+            private var dragged = false
+            private val touchSlop = ViewConfiguration.get(this@OlaAssistService).scaledTouchSlop
+
+            override fun onTouch(v: android.view.View, event: MotionEvent): Boolean {
+                val wm = windowManager ?: return false
+                val lp = bubbleParams ?: params
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        startX = lp.x
+                        startY = lp.y
+                        dragged = false
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = (event.rawX - downRawX).toInt()
+                        val dy = (event.rawY - downRawY).toInt()
+                        if (!dragged && (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop)) dragged = true
+                        if (dragged) {
+                            lp.x = (startX + dx).coerceIn(0, (resources.displayMetrics.widthPixels - v.width).coerceAtLeast(0))
+                            lp.y = (startY + dy).coerceIn(0, (resources.displayMetrics.heightPixels - v.height).coerceAtLeast(0))
+                            try { wm.updateViewLayout(v, lp) } catch (_: Exception) { }
+                        }
+                        return true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (dragged) {
+                            prefs.edit().putInt("bubble_x", lp.x).putInt("bubble_y", lp.y).apply()
+                        } else {
+                            val next = !prefs.getBoolean("monitor_on", false)
+                            prefs.edit().putBoolean("monitor_on", next).apply()
+                            refreshBubble()
+                            Toast.makeText(
+                                this@OlaAssistService,
+                                if (next) "Mani Fire ON" else "Mani Fire OFF",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        return true
+                    }
+                    MotionEvent.ACTION_CANCEL -> return true
+                }
+                return true
+            }
+        })
         try {
             windowManager?.addView(view, params)
             bubble = view
+            bubbleParams = params
         } catch (_: Exception) { }
     }
 
@@ -223,6 +269,7 @@ class OlaAssistService : AccessibilityService() {
             bubble?.let { windowManager?.removeView(it) }
         } catch (_: Exception) { }
         bubble = null
+        bubbleParams = null
         super.onDestroy()
     }
 }
