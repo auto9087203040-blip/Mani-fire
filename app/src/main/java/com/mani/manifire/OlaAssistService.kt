@@ -177,11 +177,20 @@ class OlaAssistService : AccessibilityService() {
         } catch (_: Exception) {
             null
         }
-        if (root == null || !hasAcceptButton(root, 0)) {
-            val eventText = event.text.joinToString(" ").trim().take(300)
+        val eventText = event.text.joinToString(" ").trim().take(300)
+        if (root == null) {
             prefs.edit().putString(
-                "diagnostic_last_event",
-                "App: $appName\\nPackage: $packageName\\nOffer screen: not confirmed\\nReason: matching app window or ACCEPT button not found\\nEvent text: $eventText\\nTime: ${System.currentTimeMillis()}"
+                "diagnostic_last_failure",
+                "App: $appName\nReason: APP_WINDOW_NOT_FOUND\nDetails: No accessibility window matched the event package.\nEvent text: $eventText\nTime: ${System.currentTimeMillis()}"
+            ).apply()
+            return
+        }
+        if (!hasAcceptButton(root, 0)) {
+            val visibleText = StringBuilder()
+            collectText(root, visibleText, 0)
+            prefs.edit().putString(
+                "diagnostic_last_failure",
+                "App: $appName\nReason: ACCEPT_BUTTON_NOT_FOUND\nDetails: Matching app window found, but ACCEPT / ஏற்றுக்கொள் was not present.\nWindow text: ${visibleText.toString().trim().replace(Regex("\\s+"), " ").take(300)}\nEvent text: $eventText\nTime: ${System.currentTimeMillis()}"
             ).apply()
             return
         }
