@@ -30,7 +30,6 @@ class MainActivity : Activity() {
     private lateinit var toggle: Button
     private lateinit var diagnostic: TextView
     private lateinit var rideHistory: TextView
-    private lateinit var helperStatus: TextView
 
     private val green = Color.rgb(18, 132, 66)
     private val darkGreen = Color.rgb(8, 67, 39)
@@ -117,41 +116,10 @@ class MainActivity : Activity() {
         statusCard.addView(toggle, LinearLayout.LayoutParams(dp(112), dp(48)))
         page.addView(statusCard)
 
-        val fareCard = card()
-        val fareInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        fareInfo.addView(text("Minimum fare", 17f, ink, true))
-        fareInfo.addView(text("Offers below this amount are ignored", 12f, muted))
-        fareCard.addView(fareInfo)
-        val fareInput = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setSingleLine(true)
-            textSize = 22f
-            setTextColor(darkGreen)
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = rounded(paleGreen, 14)
-            setText(prefs.getInt("minimum_fare", 0).toString())
-            hint = "₹ amount"
-        }
-        fareCard.addView(fareInput, LinearLayout.LayoutParams(dp(82), dp(52)))
-        fareCard.addView(Button(this).apply {
-            text = "Save"
-            isAllCaps = false
-            setOnClickListener {
-                val amount = fareInput.text.toString().toIntOrNull()
-                if (amount == null || amount < 0) Toast.makeText(this@MainActivity, "Enter a valid amount", Toast.LENGTH_SHORT).show()
-                else {
-                    prefs.edit().putInt("minimum_fare", amount).apply()
-                    Toast.makeText(this@MainActivity, "Minimum fare saved: ₹$amount", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }, LinearLayout.LayoutParams(dp(76), dp(48)))
-        page.addView(fareCard)
-
         val kmCard = card()
         val kmInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        kmInfo.addView(text("Vaigai minimum drop distance", 16f, ink, true))
-        kmInfo.addView(text("Vaigai Rider only: accept when DROP distance meets this KM", 12f, muted))
+        kmInfo.addView(text("Minimum trip distance", 16f, ink, true))
+        kmInfo.addView(text("Only trips ABOVE this distance are eligible", 12f, muted))
         kmCard.addView(kmInfo)
         val kmInput = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -161,7 +129,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(8), dp(8), dp(8))
             background = rounded(paleGreen, 14)
-            setText(prefs.getFloat("vaigai_min_km", 5f).toString().removeSuffix(".0"))
+            setText(prefs.getFloat("minimum_trip_km", 5f).toString().removeSuffix(".0"))
         }
         kmCard.addView(kmInput, LinearLayout.LayoutParams(dp(76), dp(52)))
         kmCard.addView(Button(this).apply {
@@ -171,8 +139,8 @@ class MainActivity : Activity() {
                 val distance = kmInput.text.toString().toFloatOrNull()
                 if (distance == null || distance < 0.1f) Toast.makeText(this@MainActivity, "Enter a valid KM", Toast.LENGTH_SHORT).show()
                 else {
-                    prefs.edit().putFloat("vaigai_min_km", distance).apply()
-                    Toast.makeText(this@MainActivity, "Vaigai minimum saved: $distance KM", Toast.LENGTH_SHORT).show()
+                    prefs.edit().putFloat("minimum_trip_km", distance).apply()
+                    Toast.makeText(this@MainActivity, "Minimum trip distance saved: $distance KM", Toast.LENGTH_SHORT).show()
                 }
             }
         }, LinearLayout.LayoutParams(dp(76), dp(48)))
@@ -200,7 +168,6 @@ class MainActivity : Activity() {
             }
             appsCard.addView(check)
         }
-        addAppCheck("Ola Driver", "app_ola")
         addAppCheck("Rapido Captain", "app_rapido")
         addAppCheck("RedTaxi Driver", "app_redtaxi")
         addAppCheck("Uber Driver", "app_uber")
@@ -258,31 +225,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
 
-        val helperCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = rounded(Color.WHITE, 20, Color.rgb(230, 237, 232))
-            val lp = LinearLayout.LayoutParams(-1, -2)
-            lp.topMargin = dp(12)
-            layoutParams = lp
-        }
-        helperCard.addView(text("Mani Fire Built-in Helper", 18f, ink, true))
-        helperStatus = text(HelperRuntime.status(this), 13f, muted)
-        helperStatus.setPadding(0, dp(10), 0, dp(10))
-        helperCard.addView(helperStatus)
-        helperCard.addView(Button(this).apply {
-            text = "Refresh Helper Status"
-            isAllCaps = false
-            setTextColor(green)
-            background = rounded(paleGreen, 14)
-            setOnClickListener { refreshState() }
-        }, LinearLayout.LayoutParams(-1, dp(48)))
-        helperCard.addView(actionButton("Helper permission settings") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        })
-        page.addView(helperCard)
-
-        val note = text("Set your own minimum fare and tap Save. Default minimum fare is ₹0; change it whenever you want. Vaigai Rider uses its separate DROP distance setting; pickup distance is ignored.", 12f, muted)
+        val note = text("Fare is not checked. Only trips above your minimum KM are eligible.", 12f, muted)
         note.gravity = Gravity.CENTER
         note.setPadding(dp(8), dp(18), dp(8), 0)
         page.addView(note)
@@ -346,7 +289,7 @@ class MainActivity : Activity() {
             if (status == "ACCEPT_TAPPED") accepted++
             if (status == "MISSED") missed++
         }
-        val lines = mutableListOf("Accept button tapped: $accepted    Tap missed: $missed", "ACCEPT TAPPED does not confirm ride allocation; verify in Ola Trip History.", "Showing latest ${history.length()} recorded eligible trips", "")
+        val lines = mutableListOf("Accept button tapped: $accepted    Tap missed: $missed", "ACCEPT TAPPED does not confirm ride allocation; verify in the driver app.", "Showing latest ${history.length()} recorded eligible trips", "")
         val timeFormat = java.text.SimpleDateFormat("dd MMM, hh:mm a", java.util.Locale.getDefault())
         for (i in 0 until history.length()) {
             val item = history.optJSONObject(i) ?: continue
