@@ -9,7 +9,7 @@
         <package android:name="com.ubercab.driver" />
         <package android:name="com.vaigaimeter.vaigaimeterauto" />
     </queries>
-    <application android:allowBackup="false" android:label="Mani Fire" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <application android:allowBackup="false" android:label="Mani Fire" android:icon="@drawable/ic_mani_fire" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
