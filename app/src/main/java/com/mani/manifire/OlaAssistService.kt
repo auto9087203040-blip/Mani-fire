@@ -20,7 +20,7 @@ import org.json.JSONObject
 
 class OlaAssistService : AccessibilityService() {
     companion object {
-        private const val DEFAULT_MINIMUM_FARE = 80
+        private const val DEFAULT_MINIMUM_FARE = 40
         private const val OFFER_DEBOUNCE_MS = 12_000L
     }
 
@@ -42,7 +42,7 @@ class OlaAssistService : AccessibilityService() {
                 "Ola ride offer alerts",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Alerts when an Ola offer of ₹80 or more cannot be accepted automatically"
+                description = "Alerts when an Ola offer of ₹40 or more cannot be accepted automatically"
                 enableVibration(true)
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -264,7 +264,7 @@ class OlaAssistService : AccessibilityService() {
         val notification = builder
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Ola offer detected: ₹$amount")
-            .setContentText("₹80+ offer found, but the ACCEPT control was not accessible. Please review and accept manually.")
+            .setContentText("₹40+ offer found, but the ACCEPT control was not accessible. Please review and accept manually.")
             .setAutoCancel(true)
             .build()
         try {
