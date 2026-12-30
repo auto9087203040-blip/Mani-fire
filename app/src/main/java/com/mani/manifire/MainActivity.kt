@@ -39,8 +39,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestAlertPermission()
-        if (!prefs.getBoolean("fare40_migration_done", false)) {
-            prefs.edit().putInt("minimum_fare", 40).putBoolean("fare40_migration_done", true).apply()
+        // Clear the previous hard-coded default once; the driver must choose a fare.
+        if (!prefs.getBoolean("fare_manual_setup_done", false)) {
+            prefs.edit().remove("minimum_fare").putBoolean("fare_manual_setup_done", true).apply()
         }
         buildScreen()
         refreshState()
@@ -128,7 +129,8 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(8), dp(10), dp(8))
             background = rounded(paleGreen, 14)
-            setText(prefs.getInt("minimum_fare", 40).toString())
+            setText(if (prefs.contains("minimum_fare")) prefs.getInt("minimum_fare", 0).toString() else "")
+            hint = "₹ amount"
         }
         fareCard.addView(fareInput, LinearLayout.LayoutParams(dp(82), dp(52)))
         fareCard.addView(Button(this).apply {
@@ -254,7 +256,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
 
-        val note = text("Ola, Rapido, RedTaxi and Uber: fare-only filter (default ₹40). Vaigai Meter: distance-only filter (default above 5 KM). ACCEPT / ஏற்றுக்கொள் labels are recognized.", 12f, muted)
+        val note = text("Set your own minimum fare and tap Save. Until you set an amount, fare-based auto-accept stays disabled. Vaigai Meter uses its separate distance setting.", 12f, muted)
         note.gravity = Gravity.CENTER
         note.setPadding(dp(8), dp(18), dp(8), 0)
         page.addView(note)
