@@ -16,7 +16,7 @@ import android.widget.Toast
 
 class OlaAssistService : AccessibilityService() {
     companion object {
-        private const val MINIMUM_FARE = 80
+        private const val DEFAULT_MINIMUM_FARE = 80
         private const val OFFER_DEBOUNCE_MS = 12_000L
     }
 
@@ -124,11 +124,20 @@ class OlaAssistService : AccessibilityService() {
             .take(700)
         val className = event.className?.toString() ?: "(unknown window)"
         val fare = findFareAmount(summary)
-        val fareText = fare?.let { "Detected fare: ₹$it" } ?: "Detected fare: not found"
-        prefs.edit()
-            .putString("diagnostic_last_event",
-                "App: $appName\\nPackage: $packageName\\n$fareText\\nWindow: $className\\nEvent type: ${event.eventType}\\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\\nTime: ${System.currentTimeMillis()}")
-            .apply()
+        val minimumFare = prefs.getInt("minimum_fare", DEFAULT_MINIMUM_FARE).coerceAtLeast(1)
+        var acceptResult = "Auto-accept: not attempted"
+        if ((appName == "Rapido" || appName == "RedTaxi") && fare != null && fare >= minimumFare) {
+            val now = System.currentTimeMillis()
+            if (now - lastActionAt >= OFFER_DEBOUNCE_MS || fare != lastActionAmount) {
+                if (clickAcceptButton(root, 0)) {
+                    lastActionAt = now
+                    lastActionAmount = fare
+                    acceptResult = "Auto-accept: ACCEPT tapped"
+                } else acceptResult = "Auto-accept: ACCEPT button not found/clickable"
+            } else acceptResult = "Auto-accept: duplicate offer ignored"
+        } else if (appName == "Ola") acceptResult = "Ola: diagnostic only (no auto-tap)"
+        else if (fare != null) acceptResult = "Below minimum fare ₹$minimumFare"
+        prefs.edit().putString("diagnostic_last_event", "App: $appName\\nPackage: $packageName\\nDetected fare: ${fare?.let { "₹$it" } ?: "not found"}\\nMinimum fare: ₹$minimumFare\\n$acceptResult\\nWindow: $className\\nEvent type: ${event.eventType}\\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\\nTime: ${System.currentTimeMillis()}").apply()
     }
 
     private fun clickAcceptButton(node: AccessibilityNodeInfo?, depth: Int): Boolean {
