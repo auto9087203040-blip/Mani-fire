@@ -21,12 +21,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
 
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("mani_fire", MODE_PRIVATE) }
     private lateinit var status: TextView
     private lateinit var toggle: Button
     private lateinit var diagnostic: TextView
+    private lateinit var rideHistory: TextView
 
     private val green = Color.rgb(18, 132, 66)
     private val darkGreen = Color.rgb(8, 67, 39)
@@ -218,6 +220,28 @@ class MainActivity : Activity() {
         diagCard.addView(refresh, LinearLayout.LayoutParams(-1, dp(48)))
         page.addView(diagCard)
 
+        val historyCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = rounded(Color.WHITE, 20, Color.rgb(230, 237, 232))
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            lp.topMargin = dp(12)
+            lp.bottomMargin = dp(12)
+            layoutParams = lp
+        }
+        historyCard.addView(text("Ride History / Trip Log", 18f, ink, true))
+        rideHistory = text("No ride records yet.", 13f, muted)
+        rideHistory.setPadding(0, dp(10), 0, dp(10))
+        historyCard.addView(rideHistory)
+        historyCard.addView(Button(this).apply {
+            text = "Refresh ride history"
+            isAllCaps = false
+            setTextColor(green)
+            background = rounded(paleGreen, 14)
+            setOnClickListener { refreshState() }
+        }, LinearLayout.LayoutParams(-1, dp(48)))
+        page.addView(historyCard)
+
         page.addView(actionButton("Allow floating bubble") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
@@ -276,6 +300,32 @@ class MainActivity : Activity() {
         status.text = if (enabled) "ON  •  Diagnostic mode" else "OFF  •  Monitoring paused"
         status.setTextColor(if (enabled) green else muted)
         diagnostic.text = prefs.getString("diagnostic_last_event", "Waiting for Android events...")
+        if (::rideHistory.isInitialized) rideHistory.text = buildRideHistoryText()
+    }
+
+    private fun buildRideHistoryText(): String {
+        val history = try { JSONArray(prefs.getString("ride_history_json", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        var accepted = 0
+        var missed = 0
+        for (i in 0 until history.length()) {
+            val status = history.optJSONObject(i)?.optString("status")
+            if (status == "ACCEPT_TAPPED") accepted++
+            if (status == "MISSED") missed++
+        }
+        val lines = mutableListOf("Accept tapped: $accepted    Missed: $missed", "Showing latest ${history.length()} recorded eligible trips", "")
+        val timeFormat = java.text.SimpleDateFormat("dd MMM, hh:mm a", java.util.Locale.getDefault())
+        for (i in 0 until history.length()) {
+            val item = history.optJSONObject(i) ?: continue
+            val app = item.optString("app", "Unknown app")
+            val fare = if (item.isNull("fare")) null else item.optInt("fare")
+            val km = if (item.isNull("km")) null else item.optDouble("km")
+            val status = if (item.optString("status") == "ACCEPT_TAPPED") "ACCEPT TAPPED" else "MISSED"
+            val detail = if (app == "Vaigai Meter") "${km?.let { String.format(java.util.Locale.getDefault(), "%.1f KM", it) } ?: "KM not read"}"
+                else fare?.let { "₹$it" } ?: "Fare not read"
+            val time = timeFormat.format(java.util.Date(item.optLong("time")))
+            lines.add("$time  •  $app  •  $detail  •  $status")
+        }
+        return lines.joinToString("\n")
     }
 
     override fun onResume() {
