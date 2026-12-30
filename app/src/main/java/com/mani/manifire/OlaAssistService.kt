@@ -20,7 +20,6 @@ import org.json.JSONObject
 
 class OlaAssistService : AccessibilityService() {
     companion object {
-        private const val DEFAULT_MINIMUM_FARE = 40
         private const val OFFER_DEBOUNCE_MS = 12_000L
     }
 
@@ -42,7 +41,7 @@ class OlaAssistService : AccessibilityService() {
                 "Ola ride offer alerts",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Alerts when an Ola offer of ₹40 or more cannot be accepted automatically"
+                description = "Alerts when an eligible ride offer cannot be accepted automatically"
                 enableVibration(true)
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -179,10 +178,10 @@ class OlaAssistService : AccessibilityService() {
         val className = event.className?.toString() ?: "(unknown window)"
         val fare = findFareAmount(summary)
         val distanceKm = findDistanceKm(summary)
-        val minimumFare = prefs.getInt("minimum_fare", DEFAULT_MINIMUM_FARE).coerceAtLeast(1)
+        val minimumFare = if (prefs.contains("minimum_fare")) prefs.getInt("minimum_fare", 0).takeIf { it > 0 } else null
         val minimumKm = prefs.getFloat("vaigai_min_km", 5f).coerceAtLeast(0.1f)
         val eligible = if (appName == "Vaigai Meter") distanceKm != null && distanceKm > minimumKm
-            else fare != null && fare >= minimumFare
+            else minimumFare != null && fare != null && fare >= minimumFare
         var acceptResult = "Auto-accept: not attempted"
         if (eligible) {
             val now = System.currentTimeMillis()
@@ -201,9 +200,9 @@ class OlaAssistService : AccessibilityService() {
                 }
             } else acceptResult = "Auto-accept: duplicate offer ignored"
         } else {
-            acceptResult = if (appName == "Vaigai Meter") "Vaigai distance not above $minimumKm KM" else "Fare below ₹$minimumFare or not found"
+            acceptResult = if (appName == "Vaigai Meter") "Vaigai distance not above $minimumKm KM" else if (minimumFare == null) "Minimum fare not set; auto-accept paused" else "Fare below ₹$minimumFare or not found"
         }
-        prefs.edit().putString("diagnostic_last_event", "App: $appName\\nPackage: $packageName\\nDetected fare: ${fare?.let { "₹$it" } ?: "not found"}\\nMinimum fare: ₹$minimumFare\\n$acceptResult\\nWindow: $className\\nEvent type: ${event.eventType}\\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\\nTime: ${System.currentTimeMillis()}").apply()
+        prefs.edit().putString("diagnostic_last_event", "App: $appName\\nPackage: $packageName\\nDetected fare: ${fare?.let { "₹$it" } ?: "not found"}\\nMinimum fare: ${minimumFare?.let { "₹$it" } ?: "not set"}\\n$acceptResult\\nWindow: $className\\nEvent type: ${event.eventType}\\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\\nTime: ${System.currentTimeMillis()}").apply()
     }
 
     private fun recordRide(appName: String, fare: Int?, distanceKm: Float?, accepted: Boolean, timestamp: Long, signature: String) {
@@ -264,7 +263,7 @@ class OlaAssistService : AccessibilityService() {
         val notification = builder
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Ola offer detected: ₹$amount")
-            .setContentText("₹40+ offer found, but the ACCEPT control was not accessible. Please review and accept manually.")
+            .setContentText("Eligible offer found, but the ACCEPT control was not accessible. Please review and accept manually.")
             .setAutoCancel(true)
             .build()
         try {
