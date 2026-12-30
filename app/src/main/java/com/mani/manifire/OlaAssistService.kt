@@ -23,6 +23,45 @@ import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 
+
+object RideRules {
+    val allowedPackages = setOf(
+        "com.rapido.rider",
+        "com.ind.redtaxi.driverapp",
+        "com.ubercab.driver",
+        "com.vaigaimeter.vaigaimeterauto"
+    )
+
+    private const val NUM = """(\d+(?:\.\d+)?)"""
+    private const val KM = """\s*(?:kms?\b|கி\.?மீ\.?|கிலோமீட்டர்)"""
+
+    private val patterns = listOf(
+        // Vaigai: "3.6 km 1.1 km" (pickup, trip)
+        Regex("$NUM$KM\\s+$NUM$KM", RegexOption.IGNORE_CASE) to 2,
+        Regex("\\b(?:drop|trip)\\s*[:\\-]?\\s*$NUM$KM", RegexOption.IGNORE_CASE) to 1,
+        Regex("$NUM$KM\\s*(?:trip|drop)\\b", RegexOption.IGNORE_CASE) to 1
+    )
+
+    /** Trip distance தெரியவில்லை என்றால் null; அப்போது தட்டக்கூடாது. */
+    fun tripKm(text: String): Float? {
+        for ((regex, group) in patterns) {
+            val km = regex.find(text)?.groupValues?.get(group)?.toFloatOrNull()
+            if (km != null) return km
+        }
+        return null
+    }
+
+    private val acceptLabel = Regex(
+        """^(?:ஏற்றுக்கொள்|(?:accept|i'?m interested|confirm|match)(?![a-z]))""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun isAcceptLabel(label: String): Boolean {
+        val s = label.trim().replace("’", "'")
+        return acceptLabel.containsMatchIn(s) && !s.startsWith("accept in", ignoreCase = true)
+    }
+}
+
 class OlaAssistService : AccessibilityService() {
     companion object {
         private const val DUPLICATE_WINDOW_MS = 30_000L
@@ -179,10 +218,10 @@ class OlaAssistService : AccessibilityService() {
         refreshBubble()
         if (!prefs.getBoolean("monitor_on", false) || event == null) return
 
-        // Read offer details only from the five explicitly selected driver apps.
-        val packageName = event.packageName?.toString() ?: "(unknown package)"
+        // Only the four supported driver apps are monitored; Ola is excluded.
+        val packageName = event.packageName?.toString() ?: return
+        if (packageName !in RideRules.allowedPackages) return
         val appName = when (packageName) {
-            "com.olacabs.oladriver" -> "Ola"
             "com.rapido.rider" -> "Rapido"
             "com.ind.redtaxi.driverapp" -> "RedTaxi"
             "com.ubercab.driver" -> "Uber"
@@ -190,14 +229,12 @@ class OlaAssistService : AccessibilityService() {
             else -> return
         }
         val prefKey = when (appName) {
-            "Ola" -> "app_ola"
             "Rapido" -> "app_rapido"
             "RedTaxi" -> "app_redtaxi"
             "Uber" -> "app_uber"
             else -> "app_vaigai"
         }
         if (!prefs.getBoolean(prefKey, true)) return
-        if (appName == "Vaigai Rider" && !prefs.getBoolean("vaigai_rider_enabled", true)) return
         // Never read Mani Fire's own foreground screen. Read only a window owned by
         // the driver app that raised this event, and require a real Accept control.
         val root = try {
@@ -228,7 +265,7 @@ class OlaAssistService : AccessibilityService() {
         }
 
         val fare = findFareAmount(summary)
-        val distanceKm = if (appName == "Vaigai Rider") findDropDistanceKm(summary) else findDistanceKm(summary)
+        val distanceKm = if (appName == "Vaigai Rider") RideRules.tripKm(summary) else findDistanceKm(summary)
         val minimumFare = prefs.getInt("minimum_fare", 0).coerceAtLeast(0)
         val minimumKm = prefs.getFloat("minimum_trip_km", 5f).coerceAtLeast(0.1f)
         // Vaigai Rider: read the visible offer text and qualify only when DROP distance
@@ -299,8 +336,7 @@ class OlaAssistService : AccessibilityService() {
     private fun findAccept(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
         if (node == null) return null
         val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).joinToString(" ").trim()
-        if (listOf("ஏற்றுக்கொள்", "ACCEPT", "I'M INTERESTED", "IM INTERESTED", "CONFIRM", "MATCH")
-                .any { label.contains(it, ignoreCase = true) }) return node
+        if (RideRules.isAcceptLabel(label)) return node
         for (i in 0 until node.childCount) findAccept(node.getChild(i))?.let { return it }
         return null
     }
