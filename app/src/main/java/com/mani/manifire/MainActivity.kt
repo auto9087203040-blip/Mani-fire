@@ -40,9 +40,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestAlertPermission()
-        // Clear the previous hard-coded default once; the driver must choose a fare.
+        // Default to zero; the driver can change the threshold at any time.
         if (!prefs.getBoolean("fare_manual_setup_done", false)) {
-            prefs.edit().remove("minimum_fare").putBoolean("fare_manual_setup_done", true).apply()
+            prefs.edit().putInt("minimum_fare", 0).putBoolean("fare_manual_setup_done", true).apply()
         }
         buildScreen()
         refreshState()
@@ -129,7 +129,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(8), dp(10), dp(8))
             background = rounded(paleGreen, 14)
-            setText(if (prefs.contains("minimum_fare")) prefs.getInt("minimum_fare", 0).toString() else "")
+            setText(prefs.getInt("minimum_fare", 0).toString())
             hint = "₹ amount"
         }
         fareCard.addView(fareInput, LinearLayout.LayoutParams(dp(82), dp(52)))
@@ -138,7 +138,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             setOnClickListener {
                 val amount = fareInput.text.toString().toIntOrNull()
-                if (amount == null || amount < 1) Toast.makeText(this@MainActivity, "Enter a valid amount", Toast.LENGTH_SHORT).show()
+                if (amount == null || amount < 0) Toast.makeText(this@MainActivity, "Enter a valid amount", Toast.LENGTH_SHORT).show()
                 else {
                     prefs.edit().putInt("minimum_fare", amount).apply()
                     Toast.makeText(this@MainActivity, "Minimum fare saved: ₹$amount", Toast.LENGTH_SHORT).show()
@@ -256,7 +256,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
 
-        val note = text("Set your own minimum fare and tap Save. Until you set an amount, fare-based auto-accept stays disabled. Vaigai Meter uses its separate distance setting.", 12f, muted)
+        val note = text("Set your own minimum fare and tap Save. Default minimum fare is ₹0; change it whenever you want. Vaigai Meter uses its separate distance setting.", 12f, muted)
         note.gravity = Gravity.CENTER
         note.setPadding(dp(8), dp(18), dp(8), 0)
         page.addView(note)
