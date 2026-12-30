@@ -256,6 +256,30 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
 
+        val helperCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = rounded(Color.WHITE, 20, Color.rgb(230, 237, 232))
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            lp.topMargin = dp(12)
+            layoutParams = lp
+        }
+        helperCard.addView(text("Mani Fire Built-in Helper", 18f, ink, true))
+        helperStatus = text(HelperRuntime.status(this), 13f, muted)
+        helperStatus.setPadding(0, dp(10), 0, dp(10))
+        helperCard.addView(helperStatus)
+        helperCard.addView(Button(this).apply {
+            text = "Refresh Helper Status"
+            isAllCaps = false
+            setTextColor(green)
+            background = rounded(paleGreen, 14)
+            setOnClickListener { refreshState() }
+        }, LinearLayout.LayoutParams(-1, dp(48)))
+        helperCard.addView(actionButton("Helper permission settings") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        })
+        page.addView(helperCard)
+
         val note = text("Set your own minimum fare and tap Save. Default minimum fare is ₹0; change it whenever you want. Vaigai Meter uses its separate distance setting.", 12f, muted)
         note.gravity = Gravity.CENTER
         note.setPadding(dp(8), dp(18), dp(8), 0)
