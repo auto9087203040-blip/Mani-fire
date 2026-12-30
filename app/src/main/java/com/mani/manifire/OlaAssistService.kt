@@ -187,7 +187,7 @@ class OlaAssistService : AccessibilityService() {
         if (eligible) {
             val now = System.currentTimeMillis()
             val offerValue = if (appName == "Vaigai Meter") (distanceKm!! * 100).toInt() else fare!!
-            val signature = "$appName|$offerValue|\${summary.take(180)}"
+            val signature = "$appName|$offerValue|${summary.take(180)}"
             if (now - lastActionAt >= OFFER_DEBOUNCE_MS || offerValue != lastActionAmount) {
                 val tapped = clickAcceptButton(root, 0)
                 lastActionAt = now
