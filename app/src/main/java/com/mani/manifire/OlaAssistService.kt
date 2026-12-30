@@ -37,6 +37,9 @@ class OlaAssistService : AccessibilityService() {
     private var windowManager: WindowManager? = null
     private var bubble: TextView? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
+    private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "monitor_on") refreshBubble()
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -51,7 +54,7 @@ class OlaAssistService : AccessibilityService() {
             }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
-        createBubbleIfAllowed()
+        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         refreshBubble()
     }
 
@@ -151,11 +154,21 @@ class OlaAssistService : AccessibilityService() {
 
     private fun refreshBubble() {
         val enabled = prefs.getBoolean("monitor_on", false)
+        if (!enabled) {
+            bubble?.let { view ->
+                try { windowManager?.removeView(view) } catch (_: Exception) { }
+            }
+            bubble = null
+            bubbleParams = null
+            return
+        }
+
+        if (bubble == null) createBubbleIfAllowed()
         bubble?.apply {
-            text = if (enabled) "🛺\nON" else "🛺\nOFF"
+            text = "🛺\nON"
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(if (enabled) 0xFF16833B.toInt() else 0xFF555555.toInt())
+                setColor(0xFF16833B.toInt())
                 setStroke((3 * resources.displayMetrics.density).toInt(), 0xFFFFFFFF.toInt())
             }
             visibility = android.view.View.VISIBLE
@@ -408,6 +421,7 @@ class OlaAssistService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         try {
             bubble?.let { windowManager?.removeView(it) }
         } catch (_: Exception) { }
