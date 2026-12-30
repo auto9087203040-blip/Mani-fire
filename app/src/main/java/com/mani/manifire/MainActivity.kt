@@ -320,14 +320,14 @@ class MainActivity : Activity() {
             if (status == "ACCEPT_TAPPED") accepted++
             if (status == "MISSED") missed++
         }
-        val lines = mutableListOf("Accept tapped: $accepted    Missed: $missed", "Showing latest ${history.length()} recorded eligible trips", "")
+        val lines = mutableListOf("Accept button tapped: $accepted    Tap missed: $missed", "ACCEPT TAPPED does not confirm ride allocation; verify in Ola Trip History.", "Showing latest ${history.length()} recorded eligible trips", "")
         val timeFormat = java.text.SimpleDateFormat("dd MMM, hh:mm a", java.util.Locale.getDefault())
         for (i in 0 until history.length()) {
             val item = history.optJSONObject(i) ?: continue
             val app = item.optString("app", "Unknown app")
             val fare = if (item.isNull("fare")) null else item.optInt("fare")
             val km = if (item.isNull("km")) null else item.optDouble("km")
-            val status = if (item.optString("status") == "ACCEPT_TAPPED") "ACCEPT TAPPED" else "MISSED"
+            val status = if (item.optString("status") == "ACCEPT_TAPPED") "ACCEPT TAPPED (ride unconfirmed)" else "TAP MISSED"
             val detail = if (app == "Vaigai Meter") "${km?.let { String.format(java.util.Locale.getDefault(), "%.1f KM", it) } ?: "KM not read"}"
                 else fare?.let { "₹$it" } ?: "Fare not read"
             val time = timeFormat.format(java.util.Date(item.optLong("time")))
