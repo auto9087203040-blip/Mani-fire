@@ -168,11 +168,26 @@ class OlaAssistService : AccessibilityService() {
             else -> "app_vaigai"
         }
         if (!prefs.getBoolean(prefKey, true)) return
-        val details = StringBuilder()
-        event.text.forEach { details.append(it).append(' ') }
-        val root = rootInActiveWindow
-        if (root != null) collectText(root, details, 0)
+        // Never read Mani Fire's own foreground screen. Read only a window owned by
+        // the driver app that raised this event, and require a real Accept control.
+        val root = try {
+            windows.firstOrNull { window ->
+                try { window.root?.packageName?.toString() == packageName } catch (_: Exception) { false }
+            }?.root
+        } catch (_: Exception) {
+            null
+        }
+        if (root == null || !hasAcceptButton(root, 0)) {
+            val eventText = event.text.joinToString(" ").trim().take(300)
+            prefs.edit().putString(
+                "diagnostic_last_event",
+                "App: $appName\\nPackage: $packageName\\nOffer screen: not confirmed\\nReason: matching app window or ACCEPT button not found\\nEvent text: $eventText\\nTime: ${System.currentTimeMillis()}"
+            ).apply()
+            return
+        }
 
+        val details = StringBuilder()
+        collectText(root, details, 0)
         val summary = details.toString().trim()
             .replace(Regex("\\s+"), " ")
             .take(700)
@@ -204,7 +219,7 @@ class OlaAssistService : AccessibilityService() {
         } else {
             acceptResult = if (appName == "Vaigai Meter") "Vaigai distance not above $minimumKm KM" else if (minimumFare == null) "Minimum fare not set; auto-accept paused" else "Fare below ₹$minimumFare or not found"
         }
-        prefs.edit().putString("diagnostic_last_event", "App: $appName\nPackage: $packageName\\nDetected fare: ${fare?.let { "₹$it" } ?: "not found"}\\nMinimum fare: ${minimumFare?.let { "₹$it" } ?: "not set"}\n$acceptResult\nWindow: $className\nEvent type: ${event.eventType}\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\nAccessibility nodes:\n$accessibilityTree\nTime: ${System.currentTimeMillis()}").apply()
+        prefs.edit().putString("diagnostic_last_event", "App: $appName\nPackage: $packageName\nDetected fare: ${fare?.let { "₹$it" } ?: "not found"}\\nMinimum fare: ${minimumFare?.let { "₹$it" } ?: "not set"}\n$acceptResult\nWindow: $className\nEvent type: ${event.eventType}\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\nAccessibility nodes:\n$accessibilityTree\nTime: ${System.currentTimeMillis()}").apply()
     }
 
     private fun recordRide(appName: String, fare: Int?, distanceKm: Float?, accepted: Boolean, timestamp: Long, signature: String) {
@@ -226,6 +241,18 @@ class OlaAssistService : AccessibilityService() {
             for (i in start until history.length()) updated.put(history.getJSONObject(i))
             prefs.edit().putString("ride_history_json", updated.toString()).apply()
         } catch (_: Exception) { }
+    }
+
+    private fun hasAcceptButton(node: AccessibilityNodeInfo?, depth: Int): Boolean {
+        if (node == null || depth > 20) return false
+        val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").trim()
+        if (label.equals("ACCEPT", ignoreCase = true) ||
+            label.equals("ஏற்றுக்கொள்", ignoreCase = true)
+        ) return true
+        for (i in 0 until node.childCount) {
+            if (hasAcceptButton(node.getChild(i), depth + 1)) return true
+        }
+        return false
     }
 
     private fun clickAcceptButton(node: AccessibilityNodeInfo?, depth: Int): Boolean {
