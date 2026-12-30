@@ -15,6 +15,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
 
 class OlaAssistService : AccessibilityService() {
     companion object {
@@ -24,6 +26,8 @@ class OlaAssistService : AccessibilityService() {
 
     private var lastActionAt = 0L
     private var lastActionAmount = -1
+    private var lastLoggedSignature = ""
+    private var lastLoggedAt = 0L
     private val channelId = "ola_offer_alerts"
     private val prefs by lazy { getSharedPreferences("mani_fire", MODE_PRIVATE) }
     private var windowManager: WindowManager? = null
@@ -183,17 +187,44 @@ class OlaAssistService : AccessibilityService() {
         if (eligible) {
             val now = System.currentTimeMillis()
             val offerValue = if (appName == "Vaigai Meter") (distanceKm!! * 100).toInt() else fare!!
+            val signature = "$appName|$offerValue|\${summary.take(180)}"
             if (now - lastActionAt >= OFFER_DEBOUNCE_MS || offerValue != lastActionAmount) {
-                if (clickAcceptButton(root, 0)) {
-                    lastActionAt = now
-                    lastActionAmount = offerValue
+                val tapped = clickAcceptButton(root, 0)
+                lastActionAt = now
+                lastActionAmount = offerValue
+                if (tapped) {
                     acceptResult = "Auto-accept: ACCEPT / ஏற்றுக்கொள் tapped"
-                } else acceptResult = "Eligible offer, but ACCEPT / ஏற்றுக்கொள் button not found/clickable"
+                    recordRide(appName, fare, distanceKm, true, now, signature)
+                } else {
+                    acceptResult = "Eligible offer, but ACCEPT / ஏற்றுக்கொள் button not found/clickable"
+                    recordRide(appName, fare, distanceKm, false, now, signature)
+                }
             } else acceptResult = "Auto-accept: duplicate offer ignored"
         } else {
             acceptResult = if (appName == "Vaigai Meter") "Vaigai distance not above $minimumKm KM" else "Fare below ₹$minimumFare or not found"
         }
         prefs.edit().putString("diagnostic_last_event", "App: $appName\\nPackage: $packageName\\nDetected fare: ${fare?.let { "₹$it" } ?: "not found"}\\nMinimum fare: ₹$minimumFare\\n$acceptResult\\nWindow: $className\\nEvent type: ${event.eventType}\\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\\nTime: ${System.currentTimeMillis()}").apply()
+    }
+
+    private fun recordRide(appName: String, fare: Int?, distanceKm: Float?, accepted: Boolean, timestamp: Long, signature: String) {
+        if (signature == lastLoggedSignature && timestamp - lastLoggedAt < OFFER_DEBOUNCE_MS) return
+        lastLoggedSignature = signature
+        lastLoggedAt = timestamp
+        try {
+            val history = JSONArray(prefs.getString("ride_history_json", "[]") ?: "[]")
+            val item = JSONObject().apply {
+                put("app", appName)
+                put("fare", fare ?: JSONObject.NULL)
+                put("km", distanceKm ?: JSONObject.NULL)
+                put("status", if (accepted) "ACCEPT_TAPPED" else "MISSED")
+                put("time", timestamp)
+            }
+            val updated = JSONArray()
+            updated.put(item)
+            val start = (history.length() - 99).coerceAtLeast(0)
+            for (i in start until history.length()) updated.put(history.getJSONObject(i))
+            prefs.edit().putString("ride_history_json", updated.toString()).apply()
+        } catch (_: Exception) { }
     }
 
     private fun clickAcceptButton(node: AccessibilityNodeInfo?, depth: Int): Boolean {
