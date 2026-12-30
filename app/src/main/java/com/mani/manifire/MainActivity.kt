@@ -140,6 +140,36 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(76), dp(48)))
         page.addView(fareCard)
 
+        val kmCard = card()
+        val kmInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        kmInfo.addView(text("Vaigai minimum drop distance", 16f, ink, true))
+        kmInfo.addView(text("Vaigai Meter only: trips above this distance", 12f, muted))
+        kmCard.addView(kmInfo)
+        val kmInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSingleLine(true)
+            textSize = 22f
+            setTextColor(darkGreen)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = rounded(paleGreen, 14)
+            setText(prefs.getFloat("vaigai_min_km", 5f).toString().removeSuffix(".0"))
+        }
+        kmCard.addView(kmInput, LinearLayout.LayoutParams(dp(76), dp(52)))
+        kmCard.addView(Button(this).apply {
+            text = "Save"
+            isAllCaps = false
+            setOnClickListener {
+                val distance = kmInput.text.toString().toFloatOrNull()
+                if (distance == null || distance < 0.1f) Toast.makeText(this@MainActivity, "Enter a valid KM", Toast.LENGTH_SHORT).show()
+                else {
+                    prefs.edit().putFloat("vaigai_min_km", distance).apply()
+                    Toast.makeText(this@MainActivity, "Vaigai minimum saved: $distance KM", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }, LinearLayout.LayoutParams(dp(76), dp(48)))
+        page.addView(kmCard)
+
         val appsCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(12))
@@ -165,6 +195,8 @@ class MainActivity : Activity() {
         addAppCheck("Ola Driver", "app_ola")
         addAppCheck("Rapido Captain", "app_rapido")
         addAppCheck("RedTaxi Driver", "app_redtaxi")
+        addAppCheck("Uber Driver", "app_uber")
+        addAppCheck("Vaigai Meter / VaigaiRider", "app_vaigai")
         page.addView(appsCard)
 
         val diagCard = LinearLayout(this).apply {
@@ -195,7 +227,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
 
-        val note = text("Rapido and RedTaxi auto-accept at or above your saved minimum fare. Ola remains diagnostic-only.", 12f, muted)
+        val note = text("Ola, Rapido, RedTaxi and Uber: fare-only filter (default ₹80). Vaigai Meter: distance-only filter (default above 5 KM). ACCEPT / ஏற்றுக்கொள் labels are recognized.", 12f, muted)
         note.gravity = Gravity.CENTER
         note.setPadding(dp(8), dp(18), dp(8), 0)
         page.addView(note)
