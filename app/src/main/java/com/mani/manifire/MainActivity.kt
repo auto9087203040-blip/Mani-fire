@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -123,6 +124,33 @@ class MainActivity : Activity() {
         })
         page.addView(fareCard)
 
+        val appsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(12))
+            background = rounded(Color.WHITE, 20, Color.rgb(230, 237, 232))
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            lp.bottomMargin = dp(12)
+            layoutParams = lp
+        }
+        appsCard.addView(text("Apps to monitor", 17f, ink, true))
+        appsCard.addView(text("Choose which driver apps Mani Fire should read.", 12f, muted))
+        fun addAppCheck(label: String, key: String) {
+            val check = CheckBox(this).apply {
+                text = label
+                textSize = 15f
+                setTextColor(ink)
+                isChecked = prefs.getBoolean(key, true)
+                setOnCheckedChangeListener { _, checked ->
+                    prefs.edit().putBoolean(key, checked).apply()
+                }
+            }
+            appsCard.addView(check)
+        }
+        addAppCheck("Ola Driver", "app_ola")
+        addAppCheck("Rapido Captain", "app_rapido")
+        addAppCheck("RedTaxi Driver", "app_redtaxi")
+        page.addView(appsCard)
+
         val diagCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -151,7 +179,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
 
-        val note = text("Minimum fare: ₹80. Diagnostic mode records popup information only; it does not tap ACCEPT.", 12f, muted)
+        val note = text("Minimum fare: ₹80. Diagnostic mode reads fare information only; it does not tap ACCEPT.", 12f, muted)
         note.gravity = Gravity.CENTER
         note.setPadding(dp(8), dp(18), dp(8), 0)
         page.addView(note)
