@@ -204,7 +204,7 @@ class OlaAssistService : AccessibilityService() {
         } else {
             acceptResult = if (appName == "Vaigai Meter") "Vaigai distance not above $minimumKm KM" else if (minimumFare == null) "Minimum fare not set; auto-accept paused" else "Fare below ₹$minimumFare or not found"
         }
-        prefs.edit().putString("diagnostic_last_event", "App: $appName\\nPackage: $packageName\\nDetected fare: ${fare?.let { "₹$it" } ?: "not found"}\\nMinimum fare: ${minimumFare?.let { "₹$it" } ?: "not set"}\\n$acceptResult\\nWindow: $className\\nEvent type: ${event.eventType}\\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\\nAccessibility nodes:\\n$accessibilityTree\\nTime: ${System.currentTimeMillis()}").apply()
+        prefs.edit().putString("diagnostic_last_event", "App: $appName\nPackage: $packageName\\nDetected fare: ${fare?.let { "₹$it" } ?: "not found"}\\nMinimum fare: ${minimumFare?.let { "₹$it" } ?: "not set"}\n$acceptResult\nWindow: $className\nEvent type: ${event.eventType}\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\nAccessibility nodes:\n$accessibilityTree\nTime: ${System.currentTimeMillis()}").apply()
     }
 
     private fun recordRide(appName: String, fare: Int?, distanceKm: Float?, accepted: Boolean, timestamp: Long, signature: String) {
@@ -274,8 +274,8 @@ class OlaAssistService : AccessibilityService() {
                 .append(" | id=").append(if (viewId.isBlank()) "-" else viewId)
                 .append(" | clickable=").append(node.isClickable)
                 .append(" | enabled=").append(node.isEnabled)
-                .append(" | bounds=").append(bounds.flattenToString())
-                .append("\\n")
+                .append(" | bounds=[").append(bounds.left).append(",").append(bounds.top).append(",").append(bounds.right).append(",").append(bounds.bottom).append("]")
+                .append("\n")
             for (i in 0 until node.childCount) {
                 if (count >= 80) break
                 try { visit(node.getChild(i), depth + 1) } catch (_: Exception) { }
