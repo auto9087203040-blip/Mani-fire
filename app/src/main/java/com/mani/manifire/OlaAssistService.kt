@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Path
 import android.accessibilityservice.GestureDescription
 import android.os.Build
@@ -58,13 +59,21 @@ class OlaAssistService : AccessibilityService() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !Settings.canDrawOverlays(this)) return
         if (bubble != null) return
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val bubbleSize = (84 * resources.displayMetrics.density).toInt()
         val view = TextView(this).apply {
-            text = "MF\nOFF"
-            textSize = 12f
+            text = "🛺\nOFF"
+            textSize = 17f
             gravity = Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
-            setBackgroundColor(0xFF555555.toInt())
-            setPadding(18, 14, 18, 14)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setPadding(4, 4, 4, 4)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFF555555.toInt())
+                setStroke((3 * resources.displayMetrics.density).toInt(), 0xFFFFFFFF.toInt())
+            }
+            elevation = 12 * resources.displayMetrics.density
+            contentDescription = "Mani Fire large floating ON OFF button"
         }
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -72,8 +81,8 @@ class OlaAssistService : AccessibilityService() {
             @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         val display = resources.displayMetrics
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            bubbleSize,
+            bubbleSize,
             type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
@@ -143,8 +152,12 @@ class OlaAssistService : AccessibilityService() {
     private fun refreshBubble() {
         val enabled = prefs.getBoolean("monitor_on", false)
         bubble?.apply {
-            text = if (enabled) "MF\nON" else "MF\nOFF"
-            setBackgroundColor(if (enabled) 0xFF16833B.toInt() else 0xFF555555.toInt())
+            text = if (enabled) "🛺\nON" else "🛺\nOFF"
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (enabled) 0xFF16833B.toInt() else 0xFF555555.toInt())
+                setStroke((3 * resources.displayMetrics.density).toInt(), 0xFFFFFFFF.toInt())
+            }
             visibility = android.view.View.VISIBLE
         }
     }
