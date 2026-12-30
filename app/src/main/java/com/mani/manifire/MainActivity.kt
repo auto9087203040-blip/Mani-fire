@@ -17,6 +17,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.text.InputType
 import android.widget.CheckBox
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -77,14 +78,13 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(22), dp(18), dp(22))
             background = rounded(darkGreen, 24)
         }
-        val logo = TextView(this).apply {
-            text = "MF"
-            textSize = 30f
-            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
-            setTextColor(green)
-            gravity = Gravity.CENTER
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ic_mani_fire)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
             background = rounded(Color.WHITE, 50, Color.rgb(112, 210, 135))
+            setPadding(dp(4), dp(4), dp(4), dp(4))
             layoutParams = LinearLayout.LayoutParams(dp(76), dp(76))
+            contentDescription = "Mani Fire auto-rickshaw logo"
         }
         header.addView(logo)
         val brand = LinearLayout(this).apply {
