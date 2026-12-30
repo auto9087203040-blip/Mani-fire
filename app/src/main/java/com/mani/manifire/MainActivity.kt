@@ -151,7 +151,7 @@ class MainActivity : Activity() {
         val kmCard = card()
         val kmInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
         kmInfo.addView(text("Vaigai minimum drop distance", 16f, ink, true))
-        kmInfo.addView(text("Vaigai Meter only: trips above this distance", 12f, muted))
+        kmInfo.addView(text("Vaigai Rider only: accept when DROP distance meets this KM", 12f, muted))
         kmCard.addView(kmInfo)
         val kmInput = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -204,7 +204,8 @@ class MainActivity : Activity() {
         addAppCheck("Rapido Captain", "app_rapido")
         addAppCheck("RedTaxi Driver", "app_redtaxi")
         addAppCheck("Uber Driver", "app_uber")
-        addAppCheck("Vaigai Meter / VaigaiRider", "app_vaigai")
+        addAppCheck("Vaigai Rider app", "app_vaigai")
+        addAppCheck("Vaigai Rider auto-accept ON / OFF", "vaigai_rider_enabled")
         page.addView(appsCard)
 
         val diagCard = LinearLayout(this).apply {
@@ -281,7 +282,7 @@ class MainActivity : Activity() {
         })
         page.addView(helperCard)
 
-        val note = text("Set your own minimum fare and tap Save. Default minimum fare is ₹0; change it whenever you want. Vaigai Meter uses its separate distance setting.", 12f, muted)
+        val note = text("Set your own minimum fare and tap Save. Default minimum fare is ₹0; change it whenever you want. Vaigai Rider uses its separate DROP distance setting; pickup distance is ignored.", 12f, muted)
         note.gravity = Gravity.CENTER
         note.setPadding(dp(8), dp(18), dp(8), 0)
         page.addView(note)
@@ -353,7 +354,7 @@ class MainActivity : Activity() {
             val fare = if (item.isNull("fare")) null else item.optInt("fare")
             val km = if (item.isNull("km")) null else item.optDouble("km")
             val status = if (item.optString("status") == "ACCEPT_TAPPED") "ACCEPT TAPPED (ride unconfirmed)" else "TAP MISSED"
-            val detail = if (app == "Vaigai Meter") "${km?.let { String.format(java.util.Locale.getDefault(), "%.1f KM", it) } ?: "KM not read"}"
+            val detail = if (app == "Vaigai Rider") "${km?.let { String.format(java.util.Locale.getDefault(), "%.1f KM", it) } ?: "KM not read"}"
                 else fare?.let { "₹$it" } ?: "Fare not read"
             val time = timeFormat.format(java.util.Date(item.optLong("time")))
             lines.add("$time  •  $app  •  $detail  •  $status")
