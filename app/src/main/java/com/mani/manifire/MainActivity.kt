@@ -2,16 +2,20 @@ package com.mani.manifire
 
 import android.Manifest
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
@@ -21,6 +25,12 @@ class MainActivity : Activity() {
     private lateinit var toggle: Button
     private lateinit var diagnostic: TextView
 
+    private val green = Color.rgb(18, 132, 66)
+    private val darkGreen = Color.rgb(8, 67, 39)
+    private val paleGreen = Color.rgb(230, 247, 235)
+    private val ink = Color.rgb(27, 37, 32)
+    private val muted = Color.rgb(100, 112, 105)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestAlertPermission()
@@ -28,73 +38,168 @@ class MainActivity : Activity() {
         refreshState()
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun rounded(color: Int, radius: Int = 20, stroke: Int = 0): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+            if (stroke != 0) setStroke(dp(1), stroke)
+        }
+
+    private fun text(value: String, size: Float, color: Int, bold: Boolean = false): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+        }
+
     private fun buildScreen() {
-        val layout = LinearLayout(this).apply {
+        val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(24, 28, 24, 28)
+            setPadding(dp(18), dp(18), dp(18), dp(28))
+            setBackgroundColor(Color.rgb(247, 250, 248))
         }
-        layout.addView(TextView(this).apply {
-            text = "MANI FIRE\nOla Offer Helper\nMinimum fare: ₹80"
-            textSize = 23f
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(22), dp(18), dp(22))
+            background = rounded(darkGreen, 24)
+        }
+        val logo = TextView(this).apply {
+            text = "MF"
+            textSize = 30f
+            typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
+            setTextColor(green)
             gravity = Gravity.CENTER
+            background = rounded(Color.WHITE, 50, Color.rgb(112, 210, 135))
+            layoutParams = LinearLayout.LayoutParams(dp(76), dp(76))
+        }
+        header.addView(logo)
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), 0, 0, 0)
+        }
+        brand.addView(text("Mani Fire", 25f, Color.WHITE, true))
+        brand.addView(text("Ride Assistant", 14f, Color.rgb(204, 239, 214)))
+        header.addView(brand)
+        page.addView(header, LinearLayout.LayoutParams(-1, -2))
+
+        val intro = text("Simple control. Clear status.", 14f, muted)
+        intro.setPadding(dp(4), dp(18), dp(4), dp(12))
+        page.addView(intro)
+
+        val statusCard = card()
+        val statusInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        statusInfo.addView(text("Mani Fire status", 18f, ink, true))
+        status = text("STATUS: OFF", 15f, muted, true)
+        statusInfo.addView(status)
+        statusCard.addView(statusInfo)
+        toggle = Button(this).apply {
+            text = "TURN ON"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(green, 24)
+            setOnClickListener { toggleMonitoring() }
+        }
+        statusCard.addView(toggle, LinearLayout.LayoutParams(dp(112), dp(48)))
+        page.addView(statusCard)
+
+        val fareCard = card()
+        val fareInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        fareInfo.addView(text("Minimum fare", 17f, ink, true))
+        fareInfo.addView(text("Offers below this amount are ignored", 12f, muted))
+        fareCard.addView(fareInfo)
+        fareCard.addView(TextView(this).apply {
+            text = "₹80"
+            textSize = 25f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(darkGreen)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+            background = rounded(paleGreen, 16)
         })
-        status = TextView(this).apply {
-            textSize = 17f
-            gravity = Gravity.CENTER
-            setPadding(8, 24, 8, 24)
+        page.addView(fareCard)
+
+        val diagCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = rounded(Color.WHITE, 20, Color.rgb(230, 237, 232))
         }
-        layout.addView(status)
-        diagnostic = TextView(this).apply {
-            textSize = 13f
-            setPadding(8, 12, 8, 12)
-            text = "Popup diagnostic: waiting for Android events..."
-        }
-        layout.addView(diagnostic)
-        layout.addView(Button(this).apply {
+        diagCard.addView(text("Popup diagnostics", 17f, ink, true))
+        diagnostic = text("Waiting for Android events...", 13f, muted)
+        diagnostic.setPadding(0, dp(10), 0, dp(10))
+        diagCard.addView(diagnostic)
+        val refresh = Button(this).apply {
             text = "Refresh diagnostic"
+            isAllCaps = false
+            setTextColor(green)
+            background = rounded(paleGreen, 14)
             setOnClickListener { refreshState() }
-        })
-        toggle = Button(this)
-        toggle.setOnClickListener {
-            if (!Settings.canDrawOverlays(this)) {
-                Toast.makeText(this, "Please allow Display over other apps first", Toast.LENGTH_LONG).show()
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                return@setOnClickListener
-            }
-            val enabled = !prefs.getBoolean("monitor_on", false)
-            prefs.edit().putBoolean("monitor_on", enabled).apply()
-            refreshState()
         }
-        layout.addView(toggle)
-        layout.addView(Button(this).apply {
-            text = "Allow Floating Bubble"
-            setOnClickListener {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this@MainActivity)) {
-                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-                } else {
-                    Toast.makeText(this@MainActivity, "Floating permission already allowed", Toast.LENGTH_SHORT).show()
-                }
-            }
+        diagCard.addView(refresh, LinearLayout.LayoutParams(-1, dp(48)))
+        page.addView(diagCard)
+
+        page.addView(actionButton("Allow floating bubble") {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            } else Toast.makeText(this, "Floating permission already allowed", Toast.LENGTH_SHORT).show()
         })
-        layout.addView(Button(this).apply {
-            text = "Enable Accessibility"
-            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        page.addView(actionButton("Enable Accessibility") {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
 
-        layout.addView(TextView(this).apply {
-            text = "\nWhen ON, Mani Fire checks Ola offers and attempts to tap the visible ACCEPT control for fares of ₹80 or more. If Ola does not expose that control to Android Accessibility, it sends an alert for manual acceptance. The floating bubble switches monitoring OFF."
-            textSize = 14f
-            gravity = Gravity.CENTER
-        })
-        setContentView(layout)
+        val note = text("Minimum fare: ₹80. Diagnostic mode records popup information only; it does not tap ACCEPT.", 12f, muted)
+        note.gravity = Gravity.CENTER
+        note.setPadding(dp(8), dp(18), dp(8), 0)
+        page.addView(note)
+
+        val scroll = ScrollView(this).apply { addView(page) }
+        setContentView(scroll)
+    }
+
+    private fun card(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(16), dp(16), dp(16), dp(16))
+        background = rounded(Color.WHITE, 20, Color.rgb(230, 237, 232))
+        val lp = LinearLayout.LayoutParams(-1, -2)
+        lp.bottomMargin = dp(12)
+        layoutParams = lp
+    }
+
+    private fun actionButton(label: String, action: () -> Unit): Button = Button(this).apply {
+        text = label
+        isAllCaps = false
+        setTextColor(darkGreen)
+        background = rounded(Color.WHITE, 16, Color.rgb(220, 232, 224))
+        setOnClickListener { action() }
+        val lp = LinearLayout.LayoutParams(-1, dp(52))
+        lp.topMargin = dp(10)
+        layoutParams = lp
+    }
+
+    private fun toggleMonitoring() {
+        if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Please allow Display over other apps first", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            return
+        }
+        val enabled = !prefs.getBoolean("monitor_on", false)
+        prefs.edit().putBoolean("monitor_on", enabled).apply()
+        refreshState()
     }
 
     private fun refreshState() {
+        if (!::toggle.isInitialized) return
         val enabled = prefs.getBoolean("monitor_on", false)
         toggle.text = if (enabled) "TURN OFF" else "TURN ON"
-        status.text = if (enabled) "STATUS: ON  •  Diagnostic mode (no auto-tap)" else "STATUS: OFF  •  Monitoring paused"
-        diagnostic.text = prefs.getString("diagnostic_last_event", "Popup diagnostic: waiting for Android events...")
+        toggle.background = rounded(if (enabled) Color.rgb(174, 64, 55) else green, 24)
+        status.text = if (enabled) "ON  •  Diagnostic mode" else "OFF  •  Monitoring paused"
+        status.setTextColor(if (enabled) green else muted)
+        diagnostic.text = prefs.getString("diagnostic_last_event", "Waiting for Android events...")
     }
 
     override fun onResume() {
@@ -106,15 +211,6 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1001)
-        }
-    }
-
-    private fun openOlaStore() {
-        Toast.makeText(this, "Ola Driver app not found. Opening Play Store.", Toast.LENGTH_LONG).show()
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.olacabs.oladriver")))
-        } catch (_: ActivityNotFoundException) {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.olacabs.oladriver")))
         }
     }
 }
