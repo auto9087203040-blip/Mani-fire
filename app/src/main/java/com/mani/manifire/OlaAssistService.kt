@@ -244,7 +244,6 @@ class OlaAssistService : AccessibilityService() {
             val summaryText = if (summary.isBlank()) "(no readable text)" else summary
             val diagnosticText = "App: $appName\nPackage: $packageName\nDetected fare: $fareText\nDetected drop distance: $distanceText\nMinimum fare: ₹$minimumFare\nMinimum Vaigai drop distance: $minimumKm km\n$acceptResult\nWindow: $className\nEvent type: $eventText\nText: $summaryText\nAccessibility nodes:\n$accessibilityTree\nTime: ${System.currentTimeMillis()}"
             prefs.edit().putString("diagnostic_last_event", diagnosticText).apply()
-                "App: $appName\nPackage: $packageName\nDetected fare: \${fare?.let { "₹$it" } ?: "not found"}\nDetected drop distance: \${distanceKm?.let { "$it km" } ?: "not found"}\nMinimum fare: ₹$minimumFare\nMinimum Vaigai drop distance: $minimumKm km\n$acceptResult\nWindow: $className\nEvent type: \${event.eventType}\nText: \${if (summary.isBlank()) "(no readable text)" else summary}\nAccessibility nodes:\n$accessibilityTree\nTime: \${System.currentTimeMillis()}").apply()
         }
     }
 
