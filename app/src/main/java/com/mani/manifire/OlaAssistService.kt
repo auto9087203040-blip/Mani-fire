@@ -100,8 +100,20 @@ class OlaAssistService : AccessibilityService() {
         refreshBubble()
         if (!prefs.getBoolean("monitor_on", false) || event == null) return
 
-        // Diagnostic-only: record the window and text reporting the popup.
-        // This test deliberately does not click ACCEPT.
+        // Diagnostic-only: read fares from selected driver apps. Never taps ACCEPT.
+        val packageName = event.packageName?.toString() ?: "(unknown package)"
+        val appName = when (packageName) {
+            "com.olacabs.oladriver" -> "Ola"
+            "com.rapido.rider" -> "Rapido"
+            "com.ind.redtaxi.driverapp" -> "RedTaxi"
+            else -> return
+        }
+        val prefKey = when (packageName) {
+            "com.rapido.rider" -> "app_rapido"
+            "com.ind.redtaxi.driverapp" -> "app_redtaxi"
+            else -> "app_ola"
+        }
+        if (!prefs.getBoolean(prefKey, true)) return
         val details = StringBuilder()
         event.text.forEach { details.append(it).append(' ') }
         val root = rootInActiveWindow
@@ -110,11 +122,12 @@ class OlaAssistService : AccessibilityService() {
         val summary = details.toString().trim()
             .replace(Regex("\\s+"), " ")
             .take(700)
-        val packageName = event.packageName?.toString() ?: "(unknown package)"
         val className = event.className?.toString() ?: "(unknown window)"
+        val fare = findFareAmount(summary)
+        val fareText = fare?.let { "Detected fare: ₹$it" } ?: "Detected fare: not found"
         prefs.edit()
             .putString("diagnostic_last_event",
-                "Package: $packageName\\nWindow: $className\\nEvent type: ${event.eventType}\\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\\nTime: ${System.currentTimeMillis()}")
+                "App: $appName\\nPackage: $packageName\\n$fareText\\nWindow: $className\\nEvent type: ${event.eventType}\\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\\nTime: ${System.currentTimeMillis()}")
             .apply()
     }
 
