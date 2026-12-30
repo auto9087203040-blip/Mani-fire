@@ -6,6 +6,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.Path
+import android.accessibilityservice.GestureDescription
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
@@ -186,25 +188,20 @@ class OlaAssistService : AccessibilityService() {
             ).apply()
             return
         }
-        if (!hasAcceptButton(root, 0)) {
-            val visibleText = StringBuilder()
-            collectText(root, visibleText, 0)
-            prefs.edit().putString(
-                "diagnostic_last_failure",
-                "App: $appName\nReason: ACCEPT_BUTTON_NOT_FOUND\nDetails: Matching app window found, but ACCEPT / ஏற்றுக்கொள் was not present.\nWindow text: ${visibleText.toString().trim().replace(Regex("\\s+"), " ").take(300)}\nEvent text: $eventText\nTime: ${System.currentTimeMillis()}"
-            ).apply()
+        val details = StringBuilder()
+        collectText(root, details, 0)
+        val summary = details.toString().trim().replace(Regex("\\s+"), " ").take(700)
+        val className = event.className?.toString() ?: "(unknown window)"
+        val accessibilityTree = if (appName == "Ola") dumpAccessibilityTree(root) else "Node details are captured for Ola only."
+        val acceptNode = findAccept(root)
+        if (acceptNode == null) {
+            prefs.edit().putString("diagnostic_last_failure",
+                "App: $appName\nReason: ACCEPT_BUTTON_NOT_FOUND\nWindow text: \${summary.take(300)}\nEvent text: $eventText\nTime: \${System.currentTimeMillis()}").apply()
             return
         }
 
-        val details = StringBuilder()
-        collectText(root, details, 0)
-        val summary = details.toString().trim()
-            .replace(Regex("\\s+"), " ")
-            .take(700)
-        val className = event.className?.toString() ?: "(unknown window)"
-        val accessibilityTree = if (appName == "Ola") dumpAccessibilityTree(root) else "Node details are captured for Ola only."
         val fare = findFareAmount(summary)
-        val distanceKm = findDistanceKm(summary)
+        val distanceKm = if (appName == "Vaigai Meter") findDropDistanceKm(summary) else findDistanceKm(summary)
         val minimumFare = prefs.getInt("minimum_fare", 0).coerceAtLeast(0)
         val minimumKm = prefs.getFloat("vaigai_min_km", 5f).coerceAtLeast(0.1f)
         val eligible = if (appName == "Vaigai Meter") distanceKm != null && distanceKm > minimumKm
@@ -218,31 +215,36 @@ class OlaAssistService : AccessibilityService() {
             val pickupAddress = extractOfferLocation(summary, "pickup")
             val dropAddress = extractOfferLocation(summary, "drop")
             val key = "$packageName|$offerValue|$pickupAddress|$dropAddress"
-
             if (key == lastKey && nowElapsed - lastTapTime < DUPLICATE_WINDOW_MS) {
                 acceptResult = "Auto-accept: duplicate offer ignored (previous successful tap retained)"
                 preservePreviousDiagnostic = true
             } else {
-                val tapped = clickAcceptButton(root, 0)
+                val tapped = tapAccept(acceptNode)
                 if (tapped) {
                     lastKey = key
                     lastTapTime = nowElapsed
                     acceptResult = "Auto-accept: ACCEPT / ஏற்றுக்கொள் tapped"
                     recordRide(appName, fare, distanceKm, true, nowWall, key)
                 } else {
-                    acceptResult = "Eligible offer, but ACCEPT / ஏற்றுக்கொள் button not found/clickable"
+                    acceptResult = "Eligible offer, but ACCEPT tap failed"
                     recordRide(appName, fare, distanceKm, false, nowWall, key)
                 }
             }
         } else {
-            acceptResult = if (appName == "Vaigai Meter") "Vaigai distance not above $minimumKm KM" else "Fare below ₹$minimumFare or not found"
+            acceptResult = if (appName == "Vaigai Meter") {
+                if (distanceKm == null) "Vaigai drop distance not identified; skipped safely"
+                else "Vaigai drop distance $distanceKm KM is not above $minimumKm KM"
+            } else if (fare == null) "Fare not identified (currency marker missing); skipped safely"
+            else "Fare ₹$fare is below minimum ₹$minimumFare"
         }
         if (!preservePreviousDiagnostic) {
-            prefs.edit().putString("diagnostic_last_event", "App: $appName\nPackage: $packageName\nDetected fare: \${fare?.let { "₹$it" } ?: "not found"}\nMinimum fare: ₹$minimumFare\n$acceptResult\nWindow: $className\nEvent type: \${event.eventType}\nText: \${if (summary.isBlank()) "(no readable text)" else summary}\nAccessibility nodes:\n$accessibilityTree\nTime: \${System.currentTimeMillis()}").apply()
+            prefs.edit().putString("diagnostic_last_event",
+                "App: $appName\nPackage: $packageName\nDetected fare: \${fare?.let { "₹$it" } ?: "not found"}\nDetected drop distance: \${distanceKm?.let { "$it km" } ?: "not found"}\nMinimum fare: ₹$minimumFare\nMinimum Vaigai drop distance: $minimumKm km\n$acceptResult\nWindow: $className\nEvent type: \${event.eventType}\nText: \${if (summary.isBlank()) "(no readable text)" else summary}\nAccessibility nodes:\n$accessibilityTree\nTime: \${System.currentTimeMillis()}").apply()
         }
+    }
 
     private fun recordRide(appName: String, fare: Int?, distanceKm: Float?, accepted: Boolean, timestamp: Long, signature: String) {
-        if (signature == lastLoggedSignature && timestamp - lastLoggedAt < OFFER_DEBOUNCE_MS) return
+        if (signature == lastLoggedSignature && timestamp - lastLoggedAt < DUPLICATE_WINDOW_MS) return
         lastLoggedSignature = signature
         lastLoggedAt = timestamp
         try {
@@ -254,47 +256,51 @@ class OlaAssistService : AccessibilityService() {
                 put("status", if (accepted) "ACCEPT_TAPPED" else "MISSED")
                 put("time", timestamp)
             }
-            val updated = JSONArray()
-            updated.put(item)
-            val start = (history.length() - 99).coerceAtLeast(0)
-            for (i in start until history.length()) updated.put(history.getJSONObject(i))
+            val updated = JSONArray().apply { put(item) }
+            val first = (history.length() - 99).coerceAtLeast(0)
+            for (i in first until history.length()) updated.put(history.getJSONObject(i))
             prefs.edit().putString("ride_history_json", updated.toString()).apply()
         } catch (_: Exception) { }
     }
 
-    private fun hasAcceptButton(node: AccessibilityNodeInfo?, depth: Int): Boolean {
-        if (node == null || depth > 20) return false
-        val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "").trim()
-        if (label.equals("ACCEPT", ignoreCase = true) ||
-            label.equals("ஏற்றுக்கொள்", ignoreCase = true)
-        ) return true
-        for (i in 0 until node.childCount) {
-            if (hasAcceptButton(node.getChild(i), depth + 1)) return true
-        }
-        return false
+    private fun findAccept(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        if (node == null) return null
+        val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).joinToString(" ").trim()
+        if (label.startsWith("ஏற்றுக்கொள்") || label.startsWith("ACCEPT", ignoreCase = true)) return node
+        for (i in 0 until node.childCount) findAccept(node.getChild(i))?.let { return it }
+        return null
     }
 
-    private fun clickAcceptButton(node: AccessibilityNodeInfo?, depth: Int): Boolean {
-        if (node == null || depth > 20) return false
-
-        val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
-            .trim()
-        if (label.equals("ACCEPT", ignoreCase = true) || label.equals("ஏற்றுக்கொள்", ignoreCase = true)) {
-            var target: AccessibilityNodeInfo? = node
-            var parentDepth = 0
-            while (target != null && parentDepth <= 5) {
-                if (target.isClickable &&
-                    target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                ) return true
-                target = target.parent
-                parentDepth++
-            }
+    private fun tapAccept(node: AccessibilityNodeInfo): Boolean {
+        var target: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (target != null && depth <= 6) {
+            if (target.isClickable && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            target = target.parent
+            depth++
         }
+        val bounds = Rect()
+        node.getBoundsInScreen(bounds)
+        if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
+        val path = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 80))
+            .build()
+        return dispatchGesture(gesture, null, null)
+    }
 
-        for (i in 0 until node.childCount) {
-            if (clickAcceptButton(node.getChild(i), depth + 1)) return true
-        }
-        return false
+    private fun findDropDistanceKm(source: String): Float? {
+        val number = "([0-9]+(?:\\.[0-9]+)?)\\s*(?:km|kms|கி\\.?மீ\\.?|கிலோமீட்டர்)"
+        val patterns = listOf(
+            Regex("(?:drop|destination|to)\\s*[:\\-]?\\s*$number", RegexOption.IGNORE_CASE),
+            Regex("$number\\s*(?:drop|destination)", RegexOption.IGNORE_CASE)
+        )
+        return patterns.firstNotNullOfOrNull { it.find(source)?.groupValues?.getOrNull(1)?.toFloatOrNull() }
+    }
+
+    private fun findDistanceKm(source: String): Float? {
+        val regex = Regex("([0-9]+(?:\\.[0-9]+)?)\\s*(?:km|kms|கி\\.?மீ\\.?|கிலோமீட்டர்)", RegexOption.IGNORE_CASE)
+        return regex.find(source)?.groupValues?.getOrNull(1)?.toFloatOrNull()
     }
 
     // Read-only diagnostic snapshot of the visible Ola accessibility tree.
