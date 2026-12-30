@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var toggle: Button
     private lateinit var diagnostic: TextView
     private lateinit var rideHistory: TextView
+    private lateinit var helperStatus: TextView
 
     private val green = Color.rgb(18, 132, 66)
     private val darkGreen = Color.rgb(8, 67, 39)
