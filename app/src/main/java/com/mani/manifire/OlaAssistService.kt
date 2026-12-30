@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
@@ -21,11 +22,11 @@ import org.json.JSONObject
 
 class OlaAssistService : AccessibilityService() {
     companion object {
-        private const val OFFER_DEBOUNCE_MS = 12_000L
+        private const val DUPLICATE_WINDOW_MS = 30_000L
     }
 
-    private var lastActionAt = 0L
-    private var lastActionAmount = -1
+    private var lastKey = ""
+    private var lastTapTime = 0L
     private var lastLoggedSignature = ""
     private var lastLoggedAt = 0L
     private val channelId = "ola_offer_alerts"
@@ -209,27 +210,36 @@ class OlaAssistService : AccessibilityService() {
         val eligible = if (appName == "Vaigai Meter") distanceKm != null && distanceKm > minimumKm
             else fare != null && fare >= minimumFare
         var acceptResult = "Auto-accept: not attempted"
+        var preservePreviousDiagnostic = false
         if (eligible) {
-            val now = System.currentTimeMillis()
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val nowWall = System.currentTimeMillis()
             val offerValue = if (appName == "Vaigai Meter") (distanceKm!! * 100).toInt() else fare!!
-            val signature = "$appName|$offerValue|${summary.take(180)}"
-            if (now - lastActionAt >= OFFER_DEBOUNCE_MS || offerValue != lastActionAmount) {
+            val pickupAddress = extractOfferLocation(summary, "pickup")
+            val dropAddress = extractOfferLocation(summary, "drop")
+            val key = "$packageName|$offerValue|$pickupAddress|$dropAddress"
+
+            if (key == lastKey && nowElapsed - lastTapTime < DUPLICATE_WINDOW_MS) {
+                acceptResult = "Auto-accept: duplicate offer ignored (previous successful tap retained)"
+                preservePreviousDiagnostic = true
+            } else {
                 val tapped = clickAcceptButton(root, 0)
-                lastActionAt = now
-                lastActionAmount = offerValue
                 if (tapped) {
+                    lastKey = key
+                    lastTapTime = nowElapsed
                     acceptResult = "Auto-accept: ACCEPT / ஏற்றுக்கொள் tapped"
-                    recordRide(appName, fare, distanceKm, true, now, signature)
+                    recordRide(appName, fare, distanceKm, true, nowWall, key)
                 } else {
                     acceptResult = "Eligible offer, but ACCEPT / ஏற்றுக்கொள் button not found/clickable"
-                    recordRide(appName, fare, distanceKm, false, now, signature)
+                    recordRide(appName, fare, distanceKm, false, nowWall, key)
                 }
-            } else acceptResult = "Auto-accept: duplicate offer ignored"
+            }
         } else {
             acceptResult = if (appName == "Vaigai Meter") "Vaigai distance not above $minimumKm KM" else "Fare below ₹$minimumFare or not found"
         }
-        prefs.edit().putString("diagnostic_last_event", "App: $appName\nPackage: $packageName\nDetected fare: ${fare?.let { "₹$it" } ?: "not found"}\\nMinimum fare: ₹$minimumFare\n$acceptResult\nWindow: $className\nEvent type: ${event.eventType}\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\nAccessibility nodes:\n$accessibilityTree\nTime: ${System.currentTimeMillis()}").apply()
-    }
+        if (!preservePreviousDiagnostic) {
+            prefs.edit().putString("diagnostic_last_event", "App: $appName\nPackage: $packageName\nDetected fare: \${fare?.let { "₹$it" } ?: "not found"}\nMinimum fare: ₹$minimumFare\n$acceptResult\nWindow: $className\nEvent type: \${event.eventType}\nText: \${if (summary.isBlank()) "(no readable text)" else summary}\nAccessibility nodes:\n$accessibilityTree\nTime: \${System.currentTimeMillis()}").apply()
+        }
 
     private fun recordRide(appName: String, fare: Int?, distanceKm: Float?, accepted: Boolean, timestamp: Long, signature: String) {
         if (signature == lastLoggedSignature && timestamp - lastLoggedAt < OFFER_DEBOUNCE_MS) return
@@ -322,6 +332,15 @@ class OlaAssistService : AccessibilityService() {
         }
         if (count >= 80) out.append("... node limit reached")
         return out.toString().take(9000)
+    }
+
+    private fun extractOfferLocation(source: String, kind: String): String {
+        val pattern = if (kind == "pickup") {
+            Regex("(?:pickup|pick\\s*up|from)\\s*[:\\-]?\\s*(.{3,100}?)(?=\\s+(?:drop|to|fare|₹|Rs\\.?|INR)\\b|$)", RegexOption.IGNORE_CASE)
+        } else {
+            Regex("(?:drop|to)\\s*[:\\-]?\\s*(.{3,100}?)(?=\\s+(?:pickup|pick\\s*up|fare|₹|Rs\\.?|INR)\\b|$)", RegexOption.IGNORE_CASE)
+        }
+        return pattern.find(source)?.groupValues?.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ") ?: ""
     }
 
     private fun findDistanceKm(source: String): Float? {
