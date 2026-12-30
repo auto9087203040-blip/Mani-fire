@@ -98,28 +98,24 @@ class OlaAssistService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         refreshBubble()
-        if (!prefs.getBoolean("monitor_on", false)) return
-        if (event?.packageName?.toString() != "com.olacabs.oladriver") return
+        if (!prefs.getBoolean("monitor_on", false) || event == null) return
 
-        val root = rootInActiveWindow ?: event.source ?: return
-        val visibleText = StringBuilder()
-        collectText(root, visibleText, 0)
-        val fare = findFareAmount(visibleText.toString()) ?: return
-        if (fare < MINIMUM_FARE) return
+        // Diagnostic-only: record the window and text reporting the popup.
+        // This test deliberately does not click ACCEPT.
+        val details = StringBuilder()
+        event.text.forEach { details.append(it).append(' ') }
+        val root = rootInActiveWindow
+        if (root != null) collectText(root, details, 0)
 
-        val now = System.currentTimeMillis()
-        if (fare == lastActionAmount && now - lastActionAt < OFFER_DEBOUNCE_MS) return
-
-        // Only click a clearly labelled ACCEPT control in the Ola window.
-        if (clickAcceptButton(root, 0)) {
-            lastActionAmount = fare
-            lastActionAt = now
-            Toast.makeText(this, "Ola offer ₹$fare: ACCEPT tapped", Toast.LENGTH_SHORT).show()
-        } else {
-            lastActionAmount = fare
-            lastActionAt = now
-            sendOfferAlert(fare)
-        }
+        val summary = details.toString().trim()
+            .replace(Regex("\\s+"), " ")
+            .take(700)
+        val packageName = event.packageName?.toString() ?: "(unknown package)"
+        val className = event.className?.toString() ?: "(unknown window)"
+        prefs.edit()
+            .putString("diagnostic_last_event",
+                "Package: $packageName\\nWindow: $className\\nEvent type: ${event.eventType}\\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\\nTime: ${System.currentTimeMillis()}")
+            .apply()
     }
 
     private fun clickAcceptButton(node: AccessibilityNodeInfo?, depth: Int): Boolean {
