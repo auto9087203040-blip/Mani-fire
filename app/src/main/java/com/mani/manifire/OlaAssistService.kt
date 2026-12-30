@@ -297,7 +297,8 @@ class OlaAssistService : AccessibilityService() {
     private fun findAccept(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
         if (node == null) return null
         val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).joinToString(" ").trim()
-        if (label.startsWith("ஏற்றுக்கொள்") || label.startsWith("ACCEPT", ignoreCase = true)) return node
+        if (listOf("ஏற்றுக்கொள்", "ACCEPT", "I'M INTERESTED", "IM INTERESTED", "CONFIRM", "MATCH")
+                .any { label.contains(it, ignoreCase = true) }) return node
         for (i in 0 until node.childCount) findAccept(node.getChild(i))?.let { return it }
         return null
     }
@@ -315,7 +316,7 @@ class OlaAssistService : AccessibilityService() {
         if (bounds.isEmpty || bounds.width() <= 0 || bounds.height() <= 0) return false
         val path = Path().apply { moveTo(bounds.exactCenterX(), bounds.exactCenterY()) }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, 80))
+            .addStroke(GestureDescription.StrokeDescription(path, 0, 50))
             .build()
         return dispatchGesture(gesture, null, null)
     }
