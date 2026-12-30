@@ -349,11 +349,6 @@ class OlaAssistService : AccessibilityService() {
         return pattern.find(source)?.groupValues?.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ") ?: ""
     }
 
-    private fun findDistanceKm(source: String): Float? {
-        val regex = Regex("([0-9]+(?:\\.[0-9]+)?)\\s*(?:km|kms|கி\\.?மீ\\.?|கிலோமீட்டர்)", RegexOption.IGNORE_CASE)
-        return regex.find(source)?.groupValues?.getOrNull(1)?.toFloatOrNull()
-    }
-
     private fun sendOfferAlert(amount: Int) {
         val manager = getSystemService(NotificationManager::class.java)
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
