@@ -100,18 +100,22 @@ class OlaAssistService : AccessibilityService() {
         refreshBubble()
         if (!prefs.getBoolean("monitor_on", false) || event == null) return
 
-        // Diagnostic-only: read fares from selected driver apps. Never taps ACCEPT.
+        // Read offer details only from the five explicitly selected driver apps.
         val packageName = event.packageName?.toString() ?: "(unknown package)"
         val appName = when (packageName) {
             "com.olacabs.oladriver" -> "Ola"
             "com.rapido.rider" -> "Rapido"
             "com.ind.redtaxi.driverapp" -> "RedTaxi"
+            "com.ubercab.driver" -> "Uber"
+            "com.vaigaimeter.vaigaimeterauto" -> "Vaigai Meter"
             else -> return
         }
-        val prefKey = when (packageName) {
-            "com.rapido.rider" -> "app_rapido"
-            "com.ind.redtaxi.driverapp" -> "app_redtaxi"
-            else -> "app_ola"
+        val prefKey = when (appName) {
+            "Ola" -> "app_ola"
+            "Rapido" -> "app_rapido"
+            "RedTaxi" -> "app_redtaxi"
+            "Uber" -> "app_uber"
+            else -> "app_vaigai"
         }
         if (!prefs.getBoolean(prefKey, true)) return
         val details = StringBuilder()
@@ -124,19 +128,25 @@ class OlaAssistService : AccessibilityService() {
             .take(700)
         val className = event.className?.toString() ?: "(unknown window)"
         val fare = findFareAmount(summary)
+        val distanceKm = findDistanceKm(summary)
         val minimumFare = prefs.getInt("minimum_fare", DEFAULT_MINIMUM_FARE).coerceAtLeast(1)
+        val minimumKm = prefs.getFloat("vaigai_min_km", 5f).coerceAtLeast(0.1f)
+        val eligible = if (appName == "Vaigai Meter") distanceKm != null && distanceKm > minimumKm
+            else fare != null && fare >= minimumFare
         var acceptResult = "Auto-accept: not attempted"
-        if ((appName == "Rapido" || appName == "RedTaxi") && fare != null && fare >= minimumFare) {
+        if (eligible) {
             val now = System.currentTimeMillis()
-            if (now - lastActionAt >= OFFER_DEBOUNCE_MS || fare != lastActionAmount) {
+            val offerValue = if (appName == "Vaigai Meter") (distanceKm!! * 100).toInt() else fare!!
+            if (now - lastActionAt >= OFFER_DEBOUNCE_MS || offerValue != lastActionAmount) {
                 if (clickAcceptButton(root, 0)) {
                     lastActionAt = now
-                    lastActionAmount = fare
-                    acceptResult = "Auto-accept: ACCEPT tapped"
-                } else acceptResult = "Auto-accept: ACCEPT button not found/clickable"
+                    lastActionAmount = offerValue
+                    acceptResult = "Auto-accept: ACCEPT / ஏற்றுக்கொள் tapped"
+                } else acceptResult = "Eligible offer, but ACCEPT / ஏற்றுக்கொள் button not found/clickable"
             } else acceptResult = "Auto-accept: duplicate offer ignored"
-        } else if (appName == "Ola") acceptResult = "Ola: diagnostic only (no auto-tap)"
-        else if (fare != null) acceptResult = "Below minimum fare ₹$minimumFare"
+        } else {
+            acceptResult = if (appName == "Vaigai Meter") "Vaigai distance not above $minimumKm KM" else "Fare below ₹$minimumFare or not found"
+        }
         prefs.edit().putString("diagnostic_last_event", "App: $appName\\nPackage: $packageName\\nDetected fare: ${fare?.let { "₹$it" } ?: "not found"}\\nMinimum fare: ₹$minimumFare\\n$acceptResult\\nWindow: $className\\nEvent type: ${event.eventType}\\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\\nTime: ${System.currentTimeMillis()}").apply()
     }
 
@@ -145,7 +155,7 @@ class OlaAssistService : AccessibilityService() {
 
         val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
             .trim()
-        if (label.equals("ACCEPT", ignoreCase = true)) {
+        if (label.equals("ACCEPT", ignoreCase = true) || label.equals("ஏற்றுக்கொள்", ignoreCase = true)) {
             var target: AccessibilityNodeInfo? = node
             var parentDepth = 0
             while (target != null && parentDepth <= 5) {
@@ -161,6 +171,11 @@ class OlaAssistService : AccessibilityService() {
             if (clickAcceptButton(node.getChild(i), depth + 1)) return true
         }
         return false
+    }
+
+    private fun findDistanceKm(source: String): Float? {
+        val regex = Regex("([0-9]+(?:\\.[0-9]+)?)\\s*(?:km|kms|கி\\.?மீ\\.?|கிலோமீட்டர்)", RegexOption.IGNORE_CASE)
+        return regex.find(source)?.groupValues?.getOrNull(1)?.toFloatOrNull()
     }
 
     private fun sendOfferAlert(amount: Int) {
