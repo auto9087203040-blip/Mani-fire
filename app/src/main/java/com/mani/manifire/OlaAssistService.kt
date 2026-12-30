@@ -230,15 +230,17 @@ class OlaAssistService : AccessibilityService() {
         val fare = findFareAmount(summary)
         val distanceKm = if (appName == "Vaigai Rider") findDropDistanceKm(summary) else findDistanceKm(summary)
         val minimumFare = prefs.getInt("minimum_fare", 0).coerceAtLeast(0)
-        val minimumKm = prefs.getFloat("vaigai_min_km", 5f).coerceAtLeast(0.1f)
-        val eligible = if (appName == "Vaigai Rider") distanceKm != null && distanceKm >= minimumKm
+        val minimumKm = prefs.getFloat("minimum_trip_km", 5f).coerceAtLeast(0.1f)
+        // Vaigai Rider: read the visible offer text and qualify only when DROP distance
+        // is strictly greater than the configured KM threshold (5.0 itself is excluded).
+        val eligible = if (appName == "Vaigai Rider") distanceKm != null && distanceKm > minimumKm
             else fare != null && fare >= minimumFare
         var acceptResult = "Auto-accept: not attempted"
         var preservePreviousDiagnostic = false
         if (eligible) {
             val nowElapsed = SystemClock.elapsedRealtime()
             val nowWall = System.currentTimeMillis()
-            val offerValue = if (appName == "Vaigai Meter") (distanceKm!! * 100).toInt() else fare!!
+            val offerValue = if (appName == "Vaigai Rider") (distanceKm!! * 100).toInt() else (fare ?: 0)
             val pickupAddress = extractOfferLocation(summary, "pickup")
             val dropAddress = extractOfferLocation(summary, "drop")
             val key = "$packageName|$offerValue|$pickupAddress|$dropAddress"
@@ -258,7 +260,7 @@ class OlaAssistService : AccessibilityService() {
                 }
             }
         } else {
-            acceptResult = if (appName == "Vaigai Meter") {
+            acceptResult = if (appName == "Vaigai Rider") {
                 if (distanceKm == null) "Vaigai drop distance not identified; skipped safely"
                 else "Vaigai drop distance $distanceKm KM is not above $minimumKm KM"
             } else if (fare == null) "Fare not identified (currency marker missing); skipped safely"
