@@ -35,7 +35,7 @@ class MainActivity : Activity() {
             setPadding(24, 28, 24, 28)
         }
         layout.addView(TextView(this).apply {
-            text = "MANI FIRE\nOla Offer Helper\nMinimum fare: ₹100"
+            text = "MANI FIRE\nOla Auto Accept Helper\nMinimum fare: ₹100"
             textSize = 23f
             gravity = Gravity.CENTER
         })
@@ -81,7 +81,7 @@ class MainActivity : Activity() {
             }
         })
         layout.addView(TextView(this).apply {
-            text = "\nWhen ON, the visible bubble appears over Ola and alerts for accessible fares of ₹100+. Review the trip and press Ola's Accept button yourself. The bubble can switch monitoring OFF."
+            text = "\nWhen ON, Mani Fire looks for Ola offers of ₹100+ and attempts the visible Accept control using Accessibility. Keep ON only when you want eligible offers accepted automatically. Turn OFF to stop. If Ola changes its screen or hides the Accept control, check the ride manually."
             textSize = 14f
             gravity = Gravity.CENTER
         })
@@ -91,7 +91,7 @@ class MainActivity : Activity() {
     private fun refreshState() {
         val enabled = prefs.getBoolean("monitor_on", false)
         toggle.text = if (enabled) "TURN OFF" else "TURN ON"
-        status.text = if (enabled) "STATUS: ON  •  ₹100+ alerts enabled" else "STATUS: OFF  •  Monitoring paused"
+        status.text = if (enabled) "STATUS: ON  •  ₹100+ Auto Accept enabled" else "STATUS: OFF  •  Monitoring paused"
     }
 
     override fun onResume() {
