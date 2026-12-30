@@ -19,6 +19,7 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("mani_fire", MODE_PRIVATE) }
     private lateinit var status: TextView
     private lateinit var toggle: Button
+    private lateinit var diagnostic: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,6 +45,16 @@ class MainActivity : Activity() {
             setPadding(8, 24, 8, 24)
         }
         layout.addView(status)
+        diagnostic = TextView(this).apply {
+            textSize = 13f
+            setPadding(8, 12, 8, 12)
+            text = "Popup diagnostic: waiting for Android events..."
+        }
+        layout.addView(diagnostic)
+        layout.addView(Button(this).apply {
+            text = "Refresh diagnostic"
+            setOnClickListener { refreshState() }
+        })
         toggle = Button(this)
         toggle.setOnClickListener {
             if (!Settings.canDrawOverlays(this)) {
@@ -90,7 +101,8 @@ class MainActivity : Activity() {
     private fun refreshState() {
         val enabled = prefs.getBoolean("monitor_on", false)
         toggle.text = if (enabled) "TURN OFF" else "TURN ON"
-        status.text = if (enabled) "STATUS: ON  •  ₹80+ auto-accept enabled" else "STATUS: OFF  •  Monitoring paused"
+        status.text = if (enabled) "STATUS: ON  •  Diagnostic mode (no auto-tap)" else "STATUS: OFF  •  Monitoring paused"
+        diagnostic.text = prefs.getString("diagnostic_last_event", "Popup diagnostic: waiting for Android events...")
     }
 
     override fun onResume() {
