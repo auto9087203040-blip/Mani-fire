@@ -6,6 +6,8 @@
         <package android:name="com.olacabs.oladriver" />
         <package android:name="com.rapido.rider" />
         <package android:name="com.ind.redtaxi.driverapp" />
+        <package android:name="com.ubercab.driver" />
+        <package android:name="com.vaigaimeter.vaigaimeterauto" />
     </queries>
     <application android:allowBackup="false" android:label="Mani Fire" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
