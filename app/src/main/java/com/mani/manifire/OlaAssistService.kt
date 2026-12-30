@@ -204,7 +204,7 @@ class OlaAssistService : AccessibilityService() {
         val distanceKm = if (appName == "Vaigai Meter") findDropDistanceKm(summary) else findDistanceKm(summary)
         val minimumFare = prefs.getInt("minimum_fare", 0).coerceAtLeast(0)
         val minimumKm = prefs.getFloat("vaigai_min_km", 5f).coerceAtLeast(0.1f)
-        val eligible = if (appName == "Vaigai Meter") distanceKm != null && distanceKm > minimumKm
+        val eligible = if (appName == "Vaigai Meter") distanceKm != null && distanceKm >= minimumKm
             else fare != null && fare >= minimumFare
         var acceptResult = "Auto-accept: not attempted"
         var preservePreviousDiagnostic = false
