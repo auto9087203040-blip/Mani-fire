@@ -2,7 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-    <queries><package android:name="com.olacabs.oladriver" /></queries>
+    <queries>
+        <package android:name="com.olacabs.oladriver" />
+        <package android:name="com.rapido.rider" />
+        <package android:name="com.ind.redtaxi.driverapp" />
+    </queries>
     <application android:allowBackup="false" android:label="Mani Fire" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
@@ -14,7 +18,7 @@
             android:name=".OlaAssistService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true"
-            android:label="Mani Fire - Ola offer detector">
+            android:label="Mani Fire - Ride offer detector">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/ola_accessibility_service" />
         </service>
