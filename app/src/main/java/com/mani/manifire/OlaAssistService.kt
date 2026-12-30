@@ -15,19 +15,29 @@ import android.widget.TextView
 import android.widget.Toast
 
 class OlaAssistService : AccessibilityService() {
-    private var lastAlertAt = 0L
-    private var lastAlertAmount = -1
+    companion object {
+        private const val MINIMUM_FARE = 80
+        private const val OFFER_DEBOUNCE_MS = 12_000L
+    }
+
+    private var lastActionAt = 0L
+    private var lastActionAmount = -1
     private val channelId = "ola_offer_alerts"
     private val prefs by lazy { getSharedPreferences("mani_fire", MODE_PRIVATE) }
     private var windowManager: WindowManager? = null
     private var bubble: TextView? = null
-    private var bubbleParams: WindowManager.LayoutParams? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(channelId, "Ola ride offer alerts", NotificationManager.IMPORTANCE_HIGH)
-                .apply { description = "Alerts for accessible Ola offers of ₹100 or more"; enableVibration(true) }
+            val channel = NotificationChannel(
+                channelId,
+                "Ola ride offer alerts",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Alerts when an Ola offer of ₹80 or more cannot be accepted automatically"
+                enableVibration(true)
+            }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
         createBubbleIfAllowed()
@@ -49,11 +59,17 @@ class OlaAssistService : AccessibilityService() {
                 val next = !prefs.getBoolean("monitor_on", false)
                 prefs.edit().putBoolean("monitor_on", next).apply()
                 refreshBubble()
-                Toast.makeText(this@OlaAssistService, if (next) "Mani Fire ON" else "Mani Fire OFF", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this@OlaAssistService,
+                    if (next) "Mani Fire ON" else "Mani Fire OFF",
+                    Toast.LENGTH_SHORT
+                ).show()
             }
         }
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        else
+            @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -68,7 +84,6 @@ class OlaAssistService : AccessibilityService() {
         try {
             windowManager?.addView(view, params)
             bubble = view
-            bubbleParams = params
         } catch (_: Exception) { }
     }
 
@@ -85,49 +100,95 @@ class OlaAssistService : AccessibilityService() {
         refreshBubble()
         if (!prefs.getBoolean("monitor_on", false)) return
         if (event?.packageName?.toString() != "com.olacabs.oladriver") return
-        val root = rootInActiveWindow ?: return
-        val text = StringBuilder()
-        collectText(root, text, 0)
-        val amount = findHighestRupeeAmount(text.toString()) ?: return
-        if (amount < 100) return
+
+        val root = rootInActiveWindow ?: event.source ?: return
+        val visibleText = StringBuilder()
+        collectText(root, visibleText, 0)
+        val fare = findFareAmount(visibleText.toString()) ?: return
+        if (fare < MINIMUM_FARE) return
+
         val now = System.currentTimeMillis()
-        if (amount == lastAlertAmount && now - lastAlertAt < 12_000) return
-        lastAlertAmount = amount
-        lastAlertAt = now
-        sendOfferAlert(amount)
+        if (fare == lastActionAmount && now - lastActionAt < OFFER_DEBOUNCE_MS) return
+
+        // Only click a clearly labelled ACCEPT control in the Ola window.
+        if (clickAcceptButton(root, 0)) {
+            lastActionAmount = fare
+            lastActionAt = now
+            Toast.makeText(this, "Ola offer ₹$fare: ACCEPT tapped", Toast.LENGTH_SHORT).show()
+        } else {
+            lastActionAmount = fare
+            lastActionAt = now
+            sendOfferAlert(fare)
+        }
+    }
+
+    private fun clickAcceptButton(node: AccessibilityNodeInfo?, depth: Int): Boolean {
+        if (node == null || depth > 20) return false
+
+        val label = (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
+            .trim()
+        if (label.equals("ACCEPT", ignoreCase = true)) {
+            var target: AccessibilityNodeInfo? = node
+            var parentDepth = 0
+            while (target != null && parentDepth <= 5) {
+                if (target.isClickable &&
+                    target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                ) return true
+                target = target.parent
+                parentDepth++
+            }
+        }
+
+        for (i in 0 until node.childCount) {
+            if (clickAcceptButton(node.getChild(i), depth + 1)) return true
+        }
+        return false
     }
 
     private fun sendOfferAlert(amount: Int) {
         val manager = getSystemService(NotificationManager::class.java)
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, channelId)
-            else @Suppress("DEPRECATION") Notification.Builder(this)
-        val notification = builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            Notification.Builder(this, channelId)
+        else
+            @Suppress("DEPRECATION") Notification.Builder(this)
+        val notification = builder
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Ola offer detected: ₹$amount")
-            .setContentText("₹100+ offer found. Review the trip and tap Accept yourself.")
-            .setAutoCancel(true).build()
+            .setContentText("₹80+ offer found, but the ACCEPT control was not accessible. Please review and accept manually.")
+            .setAutoCancel(true)
+            .build()
         try {
             manager.notify(1001, notification)
         } catch (_: SecurityException) {
-            Toast.makeText(this, "Ola offer detected: ₹$amount — review and accept manually", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                this,
+                "Ola offer ₹$amount found, but ACCEPT was not accessible",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
     private fun collectText(node: AccessibilityNodeInfo?, out: StringBuilder, depth: Int) {
-        if (node == null || depth > 18) return
+        if (node == null || depth > 20) return
         node.text?.let { out.append(it).append(' ') }
         node.contentDescription?.let { out.append(it).append(' ') }
-        for (i in 0 until node.childCount) collectText(node.getChild(i), out, depth + 1)
+        for (i in 0 until node.childCount) {
+            collectText(node.getChild(i), out, depth + 1)
+        }
     }
 
-    private fun findHighestRupeeAmount(source: String): Int? {
+    private fun findFareAmount(source: String): Int? {
+        // The first rupee amount is the displayed trip fare; later amounts may be per-km rates.
         val regex = Regex("(?:₹|Rs\\.?\\s*|INR\\s*)([0-9]{2,5})", RegexOption.IGNORE_CASE)
-        return regex.findAll(source).mapNotNull { it.groupValues.getOrNull(1)?.toIntOrNull() }.maxOrNull()
+        return regex.find(source)?.groupValues?.getOrNull(1)?.toIntOrNull()
     }
 
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
-        try { bubble?.let { windowManager?.removeView(it) } } catch (_: Exception) { }
+        try {
+            bubble?.let { windowManager?.removeView(it) }
+        } catch (_: Exception) { }
         bubble = null
         super.onDestroy()
     }
