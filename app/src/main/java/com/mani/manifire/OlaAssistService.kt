@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
@@ -176,6 +177,7 @@ class OlaAssistService : AccessibilityService() {
             .replace(Regex("\\s+"), " ")
             .take(700)
         val className = event.className?.toString() ?: "(unknown window)"
+        val accessibilityTree = if (appName == "Ola") dumpAccessibilityTree(root) else "Node details are captured for Ola only."
         val fare = findFareAmount(summary)
         val distanceKm = findDistanceKm(summary)
         val minimumFare = if (prefs.contains("minimum_fare")) prefs.getInt("minimum_fare", 0).takeIf { it > 0 } else null
@@ -202,7 +204,7 @@ class OlaAssistService : AccessibilityService() {
         } else {
             acceptResult = if (appName == "Vaigai Meter") "Vaigai distance not above $minimumKm KM" else if (minimumFare == null) "Minimum fare not set; auto-accept paused" else "Fare below ₹$minimumFare or not found"
         }
-        prefs.edit().putString("diagnostic_last_event", "App: $appName\\nPackage: $packageName\\nDetected fare: ${fare?.let { "₹$it" } ?: "not found"}\\nMinimum fare: ${minimumFare?.let { "₹$it" } ?: "not set"}\\n$acceptResult\\nWindow: $className\\nEvent type: ${event.eventType}\\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\\nTime: ${System.currentTimeMillis()}").apply()
+        prefs.edit().putString("diagnostic_last_event", "App: $appName\\nPackage: $packageName\\nDetected fare: ${fare?.let { "₹$it" } ?: "not found"}\\nMinimum fare: ${minimumFare?.let { "₹$it" } ?: "not set"}\\n$acceptResult\\nWindow: $className\\nEvent type: ${event.eventType}\\nText: ${if (summary.isBlank()) "(no readable text)" else summary}\\nAccessibility nodes:\\n$accessibilityTree\\nTime: ${System.currentTimeMillis()}").apply()
     }
 
     private fun recordRide(appName: String, fare: Int?, distanceKm: Float?, accepted: Boolean, timestamp: Long, signature: String) {
@@ -247,6 +249,43 @@ class OlaAssistService : AccessibilityService() {
             if (clickAcceptButton(node.getChild(i), depth + 1)) return true
         }
         return false
+    }
+
+    // Read-only diagnostic snapshot of the visible Ola accessibility tree.
+    // This does not click controls or send data off the device.
+    private fun dumpAccessibilityTree(root: AccessibilityNodeInfo?): String {
+        if (root == null) return "(rootInActiveWindow is null)"
+        val out = StringBuilder()
+        var count = 0
+        fun visit(node: AccessibilityNodeInfo?, depth: Int) {
+            if (node == null || depth > 12 || count >= 80) return
+            count++
+            val indent = "  ".repeat(depth.coerceAtMost(8))
+            val textValue = node.text?.toString()?.replace(Regex("\\s+"), " ")?.take(90).orEmpty()
+            val description = node.contentDescription?.toString()?.replace(Regex("\\s+"), " ")?.take(90).orEmpty()
+            val viewId = try { node.viewIdResourceName.orEmpty() } catch (_: Exception) { "" }
+            val bounds = Rect()
+            try { node.getBoundsInScreen(bounds) } catch (_: Exception) { }
+            val classValue = node.className?.toString()?.substringAfterLast('.') ?: "?"
+            out.append(indent)
+                .append("class=").append(classValue)
+                .append(" | text=").append(if (textValue.isBlank()) "-" else textValue)
+                .append(" | desc=").append(if (description.isBlank()) "-" else description)
+                .append(" | id=").append(if (viewId.isBlank()) "-" else viewId)
+                .append(" | clickable=").append(node.isClickable)
+                .append(" | enabled=").append(node.isEnabled)
+                .append(" | bounds=").append(bounds.flattenToString())
+                .append("\\n")
+            for (i in 0 until node.childCount) {
+                if (count >= 80) break
+                try { visit(node.getChild(i), depth + 1) } catch (_: Exception) { }
+            }
+        }
+        try { visit(root, 0) } catch (e: Exception) {
+            out.append("Tree read error: ").append(e.javaClass.simpleName)
+        }
+        if (count >= 80) out.append("... node limit reached")
+        return out.toString().take(9000)
     }
 
     private fun findDistanceKm(source: String): Float? {
