@@ -191,22 +191,41 @@ class MainActivity : Activity() {
         addAppCheck("Vaigai Rider auto-accept ON / OFF", "vaigai_rider_enabled")
         page.addView(appsCard)
 
-        page.addView(actionButton("Allow floating bubble") {
+        val accessCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = rounded(Color.WHITE, 20, Color.rgb(230, 237, 232))
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            lp.topMargin = dp(8)
+            lp.bottomMargin = dp(8)
+            layoutParams = lp
+        }
+        accessCard.addView(text("Special App Access", 18f, ink, true))
+        accessCard.addView(text("Open each Android permission page and enable Mani Fire. Android requires your approval for every item.", 12f, muted))
+
+        accessCard.addView(actionButton("1. Display over other apps") {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            } else Toast.makeText(this, "Floating permission already allowed", Toast.LENGTH_SHORT).show()
+            } else Toast.makeText(this, "Display over other apps is already allowed", Toast.LENGTH_SHORT).show()
         })
-        page.addView(actionButton("Enable Accessibility") {
+        accessCard.addView(actionButton("2. Accessibility Access") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
-        page.addView(actionButton("Allow Notification Access") {
+        accessCard.addView(actionButton("3. Notification Access") {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
-        page.addView(actionButton("Battery – Allow background running") {
-            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        accessCard.addView(actionButton("4. Battery – Unrestricted background") {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                try {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
+            }
         })
+        page.addView(accessCard)
 
-        val note = text("Enable Accessibility, Notification Access and allow background running for the fastest monitoring. Notification Access reads alerts; Accessibility performs the on-screen Accept tap.", 12f, muted)
+        val note = text("Display access keeps the floating bubble visible. Accessibility reads ride screens and performs the Accept tap. Notification Access reads driver-app alerts. Battery exemption can reduce background stopping. These permissions cannot be switched on silently.", 12f, muted)
         note.gravity = Gravity.CENTER
         note.setPadding(dp(8), dp(18), dp(8), 0)
         page.addView(note)
