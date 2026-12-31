@@ -291,12 +291,6 @@ class OlaAssistService : AccessibilityService() {
                 } else {
                 }
             }
-        } else {
-            acceptResult = if (appName == "Vaigai Rider") {
-                if (distanceKm == null) "Vaigai drop distance not identified; skipped safely"
-                else "Vaigai drop distance $distanceKm KM is not above $minimumKm KM"
-            } else if (fare == null) "Fare not identified (currency marker missing); skipped safely"
-            else "Fare ₹$fare is below minimum ₹$minimumFare"
         }
     }
 
