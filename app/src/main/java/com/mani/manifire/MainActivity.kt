@@ -2,6 +2,7 @@ package com.mani.manifire
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -234,6 +235,20 @@ class MainActivity : Activity() {
         })
         page.addView(goHomeCard)
 
+        val logsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = rounded(Color.WHITE, 20, Color.rgb(230, 237, 232))
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            lp.bottomMargin = dp(12)
+            layoutParams = lp
+        }
+        logsCard.addView(text("Ride Logs", 18f, ink, true))
+        logsCard.addView(text("Review accepted rides and diagnose offers that could not be accepted.", 12f, muted))
+        logsCard.addView(actionButton("Ride Log") { showLogDialog("Ride Log", "ride_log") })
+        logsCard.addView(actionButton("Missed Accept Debug Log") { showLogDialog("Missed Accept Debug Log", "missed_accept_debug_log") })
+        page.addView(logsCard)
+
         val accessCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -296,6 +311,19 @@ class MainActivity : Activity() {
         val lp = LinearLayout.LayoutParams(-1, dp(52))
         lp.topMargin = dp(10)
         layoutParams = lp
+    }
+
+    private fun showLogDialog(title: String, key: String) {
+        val entries = RideLogStore.read(this, key)
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(if (entries.isBlank()) "No entries yet." else entries)
+            .setPositiveButton("OK", null)
+            .setNeutralButton("Clear") { _, _ ->
+                prefs.edit().remove(key).apply()
+                Toast.makeText(this, "$title cleared", Toast.LENGTH_SHORT).show()
+            }
+            .show()
     }
 
     private fun toggleMonitoring() {
