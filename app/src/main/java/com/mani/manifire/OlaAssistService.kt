@@ -103,7 +103,8 @@ class OlaAssistService : AccessibilityService() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !Settings.canDrawOverlays(this)) return
         if (bubble != null) return
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val bubbleSize = (84 * resources.displayMetrics.density).toInt()        val view = TextView(this).apply {
+        val bubbleSize = (84 * resources.displayMetrics.density).toInt()
+        val view = TextView(this).apply {
             text = "🛺\nOFF"
             textSize = 17f
             gravity = Gravity.CENTER
@@ -301,7 +302,8 @@ class OlaAssistService : AccessibilityService() {
             if (!goHomeMatch) return
             if (key == lastKey && nowElapsed - lastTapTime < DUPLICATE_WINDOW_MS) {
             } else {
-                val tapped = tapAccept(acceptNode)                if (tapped) {
+                val tapped = tapAccept(acceptNode)
+                if (tapped) {
                     lastKey = key
                     lastTapTime = nowElapsed
                     announceAcceptedRide(fare, summary)
@@ -425,7 +427,7 @@ class OlaAssistService : AccessibilityService() {
 
     private fun announceAcceptedRide(fare: Int?, offerText: String) {
         val parts = mutableListOf("Ride accepted.")
-        fare?.let { parts.add("Amount \${it} rupees.") }
+        fare?.let { parts.add("Amount ${it} rupees.") }
         findLabeledDistanceKm(offerText, "pickup")?.let {
             parts.add("Pickup \${formatSpokenKm(it)}.")
         }
