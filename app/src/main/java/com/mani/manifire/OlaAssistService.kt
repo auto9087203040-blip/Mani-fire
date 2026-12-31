@@ -215,7 +215,8 @@ class OlaAssistService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        refreshBubble()
+        // Bubble refresh is handled by the preference listener; do not spend time
+        // updating the overlay for every accessibility event.
         if (!prefs.getBoolean("monitor_on", false) || event == null) return
 
         // Only the four supported driver apps are monitored; Ola is excluded.
@@ -252,12 +253,12 @@ class OlaAssistService : AccessibilityService() {
             ).apply()
             return
         }
-        val details = StringBuilder()
-        collectText(root, details, 0)
+        // One tree pass collects offer text and locates the Accept control together.
+        val details = StringBuilder(256)
+        val acceptNode = scanOfferTree(root, details, 0)
         val summary = details.toString().trim().replace(Regex("\\s+"), " ").take(700)
         val className = event.className?.toString() ?: "(unknown window)"
-        val accessibilityTree = if (appName == "Ola") dumpAccessibilityTree(root) else "Node details are captured for Ola only."
-        val acceptNode = findAccept(root)
+        val accessibilityTree = "Fast scan: single traversal"
         if (acceptNode == null) {
             prefs.edit().putString("diagnostic_last_failure",
                 "App: $appName\nReason: ACCEPT_BUTTON_NOT_FOUND\nWindow text: \${summary.take(300)}\nEvent text: $eventText\nTime: \${System.currentTimeMillis()}").apply()
@@ -333,12 +334,33 @@ class OlaAssistService : AccessibilityService() {
         } catch (_: Exception) { }
     }
 
-    private fun findAccept(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
-        if (node == null) return null
-        val label = listOfNotNull(node.text?.toString(), node.contentDescription?.toString()).joinToString(" ").trim()
-        if (RideRules.isAcceptLabel(label)) return node
-        for (i in 0 until node.childCount) findAccept(node.getChild(i))?.let { return it }
-        return null
+    /**
+     * Single-pass hot-path scan: gathers visible text for fare/distance filters
+     * while locating the first matching Accept control. Avoids walking the same
+     * accessibility tree twice on every content-change event.
+     */
+    private fun scanOfferTree(
+        node: AccessibilityNodeInfo?,
+        out: StringBuilder,
+        depth: Int
+    ): AccessibilityNodeInfo? {
+        if (node == null || depth > 20) return null
+        node.text?.let { out.append(it).append(' ') }
+        node.contentDescription?.let { out.append(it).append(' ') }
+
+        val label = buildString {
+            node.text?.toString()?.let { append(it).append(' ') }
+            node.contentDescription?.toString()?.let { append(it) }
+        }.trim()
+        var found: AccessibilityNodeInfo? =
+            if (label.isNotEmpty() && RideRules.isAcceptLabel(label)) node else null
+
+        for (i in 0 until node.childCount) {
+            val child = try { node.getChild(i) } catch (_: Exception) { null }
+            val childFound = scanOfferTree(child, out, depth + 1)
+            if (found == null && childFound != null) found = childFound
+        }
+        return found
     }
 
     private fun tapAccept(node: AccessibilityNodeInfo): Boolean {
