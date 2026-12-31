@@ -243,8 +243,14 @@ class MainActivity : Activity() {
         page.addView(actionButton("Enable Accessibility") {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
+        page.addView(actionButton("Allow Notification Access") {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        })
+        page.addView(actionButton("Battery – Allow background running") {
+            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        })
 
-        val note = text("Vaigai uses its own KM limit. Rapido, RedTaxi and Uber each use their own minimum fare.", 12f, muted)
+        val note = text("Enable Accessibility, Notification Access and allow background running for the fastest monitoring. Notification Access reads alerts; Accessibility performs the on-screen Accept tap.", 12f, muted)
         note.gravity = Gravity.CENTER
         note.setPadding(dp(8), dp(18), dp(8), 0)
         page.addView(note)
