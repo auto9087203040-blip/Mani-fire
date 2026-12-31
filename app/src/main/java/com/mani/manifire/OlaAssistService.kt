@@ -24,6 +24,21 @@ import android.speech.tts.TextToSpeech
 import java.util.Locale
 
 
+object RideLogStore {
+    private const val MAX_ENTRIES = 100
+    fun add(context: android.content.Context, key: String, message: String) {
+        val prefs = context.getSharedPreferences("mani_fire", android.content.Context.MODE_PRIVATE)
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        synchronized(this) {
+            val entries = prefs.getString(key, "").orEmpty().split("\\n").filter { it.isNotBlank() }.toMutableList()
+            entries.add(0, "[$stamp] $message")
+            prefs.edit().putString(key, entries.take(MAX_ENTRIES).joinToString("\\n")).apply()
+        }
+    }
+    fun read(context: android.content.Context, key: String): String =
+        context.getSharedPreferences("mani_fire", android.content.Context.MODE_PRIVATE).getString(key, "").orEmpty()
+}
+
 object RideRules {
     val allowedPackages = setOf(
         "com.rapido.rider",
@@ -257,6 +272,7 @@ class OlaAssistService : AccessibilityService() {
             null
         }
         if (root == null) {
+            RideLogStore.add(this, "missed_accept_debug_log", "$appName | Active ride screen unavailable | package=$packageName")
             return
         }
         // One tree pass collects offer text and locates the Accept control together.
@@ -264,6 +280,8 @@ class OlaAssistService : AccessibilityService() {
         val acceptNode = scanOfferTree(root, details, 0)
         val summary = details.toString().trim().replace(Regex("\\s+"), " ").take(700)
         if (acceptNode == null) {
+            RideLogStore.add(this, "missed_accept_debug_log",
+                "$appName | Accept control not found | ${details.toString().trim().replace(Regex("\\s+"), " ").take(350)}")
             return
         }
 
@@ -306,8 +324,12 @@ class OlaAssistService : AccessibilityService() {
                 if (tapped) {
                     lastKey = key
                     lastTapTime = nowElapsed
+                    RideLogStore.add(this, "ride_log",
+                        "$appName | Fare=${fare?.let { "₹$it" } ?: "N/A"} | Distance=${distanceKm?.let { "$it km" } ?: "N/A"} | $summary")
                     announceAcceptedRide(fare, summary)
                 } else {
+                    RideLogStore.add(this, "missed_accept_debug_log",
+                        "$appName | Accept tap failed | Fare=${fare?.let { "₹$it" } ?: "N/A"} | Distance=${distanceKm?.let { "$it km" } ?: "N/A"} | $summary")
                 }
             }
         }
