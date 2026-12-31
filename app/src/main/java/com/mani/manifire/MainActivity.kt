@@ -191,6 +191,49 @@ class MainActivity : Activity() {
         addAppCheck("Vaigai Rider auto-accept ON / OFF", "vaigai_rider_enabled")
         page.addView(appsCard)
 
+        // Go Home filters rides by destination/drop area only. Pickup is never used.
+        val goHomeCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = rounded(Color.WHITE, 20, Color.rgb(230, 237, 232))
+            val lp = LinearLayout.LayoutParams(-1, -2)
+            lp.bottomMargin = dp(12)
+            layoutParams = lp
+        }
+        goHomeCard.addView(text("Go Home", 18f, ink, true))
+        goHomeCard.addView(text("Only accept rides whose DROP / destination matches one of these areas. Pickup location is ignored.", 12f, muted))
+        val goHomeToggle = CheckBox(this).apply {
+            text = "Go Home ON / OFF"
+            textSize = 15f
+            setTextColor(ink)
+            isChecked = prefs.getBoolean("go_home_enabled", false)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("go_home_enabled", checked).apply()
+                Toast.makeText(this@MainActivity, if (checked) "Go Home ON" else "Go Home OFF", Toast.LENGTH_SHORT).show()
+            }
+        }
+        goHomeCard.addView(goHomeToggle)
+        val goHomeAreasInput = EditText(this).apply {
+            hint = "Enter drop areas separated by commas"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2
+            gravity = Gravity.TOP or Gravity.START
+            setText(prefs.getString("go_home_areas", "").orEmpty())
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(paleGreen, 14)
+        }
+        goHomeCard.addView(goHomeAreasInput, LinearLayout.LayoutParams(-1, -2))
+        goHomeCard.addView(actionButton("Save Go Home drop areas") {
+            val areas = goHomeAreasInput.text.toString().trim()
+            if (areas.isBlank()) {
+                Toast.makeText(this@MainActivity, "Enter at least one drop area", Toast.LENGTH_SHORT).show()
+            } else {
+                prefs.edit().putString("go_home_areas", areas).apply()
+                Toast.makeText(this@MainActivity, "Go Home drop areas saved", Toast.LENGTH_SHORT).show()
+            }
+        })
+        page.addView(goHomeCard)
+
         val accessCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
