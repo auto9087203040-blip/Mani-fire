@@ -276,12 +276,25 @@ class OlaAssistService : AccessibilityService() {
         // is strictly greater than the configured KM threshold (5.0 itself is excluded).
         val eligible = if (appName == "Vaigai Rider") distanceKm != null && distanceKm > minimumKm
             else fare != null && fare >= minimumFare
+        val goHomeEnabled = prefs.getBoolean("go_home_enabled", false)
+        val goHomeAreas = prefs.getString("go_home_areas", "").orEmpty()
+            .split(Regex("[,;\\n]+"))
+            .map { it.trim().lowercase(java.util.Locale.ROOT) }
+            .filter { it.isNotBlank() }
         if (eligible) {
             val nowElapsed = SystemClock.elapsedRealtime()
             val offerValue = if (appName == "Vaigai Rider") (distanceKm!! * 100).toInt() else (fare ?: 0)
             val pickupAddress = extractOfferLocation(summary, "pickup")
             val dropAddress = extractOfferLocation(summary, "drop")
+            // Go Home requires a parsed DROP address matching a saved destination area.
+            // Pickup is never used; unknown drop text fails safely.
+            val goHomeMatch = !goHomeEnabled || (
+                dropAddress.isNotBlank() &&
+                goHomeAreas.isNotEmpty() &&
+                goHomeAreas.any { area -> dropAddress.lowercase(java.util.Locale.ROOT).contains(area) }
+            )
             val key = "$packageName|$offerValue|$pickupAddress|$dropAddress"
+            if (!goHomeMatch) return
             if (key == lastKey && nowElapsed - lastTapTime < DUPLICATE_WINDOW_MS) {
             } else {
                 val tapped = tapAccept(acceptNode)
