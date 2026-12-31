@@ -116,36 +116,55 @@ class MainActivity : Activity() {
         statusCard.addView(toggle, LinearLayout.LayoutParams(dp(112), dp(48)))
         page.addView(statusCard)
 
-        val kmCard = card()
-        val kmInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        kmInfo.addView(text("Minimum trip distance", 16f, ink, true))
-        kmInfo.addView(text("Only trips ABOVE this distance are eligible", 12f, muted))
-        kmCard.addView(kmInfo)
-        val kmInput = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setSingleLine(true)
-            textSize = 22f
-            setTextColor(darkGreen)
-            gravity = Gravity.CENTER
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = rounded(paleGreen, 14)
-            setText(prefs.getFloat("minimum_trip_km", 5f).toString().removeSuffix(".0"))
-        }
-        kmCard.addView(kmInput, LinearLayout.LayoutParams(dp(76), dp(52)))
-        kmCard.addView(Button(this).apply {
-            text = "Save"
-            isAllCaps = false
-            setOnClickListener {
-                val distance = kmInput.text.toString().toFloatOrNull()
-                if (distance == null || distance < 0.1f) Toast.makeText(this@MainActivity, "Enter a valid KM", Toast.LENGTH_SHORT).show()
-                else {
-                    prefs.edit().putFloat("minimum_trip_km", distance).apply()
-                    Toast.makeText(this@MainActivity, "Minimum trip distance saved: $distance KM", Toast.LENGTH_SHORT).show()
-                }
+        // Separate thresholds: Vaigai uses trip KM; the other three use fare amounts.
+        fun addThresholdCard(title: String, subtitle: String, key: String, isKm: Boolean) {
+            val thresholdCard = card()
+            val info = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             }
-        }, LinearLayout.LayoutParams(dp(76), dp(48)))
-        page.addView(kmCard)
+            info.addView(text(title, 16f, ink, true))
+            info.addView(text(subtitle, 12f, muted))
+            thresholdCard.addView(info)
+            val input = EditText(this).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER or (if (isKm) InputType.TYPE_NUMBER_FLAG_DECIMAL else 0)
+                setSingleLine(true)
+                textSize = 20f
+                setTextColor(darkGreen)
+                gravity = Gravity.CENTER
+                setPadding(dp(6), dp(8), dp(6), dp(8))
+                background = rounded(paleGreen, 14)
+                setText(if (isKm) prefs.getFloat(key, 5f).toString().removeSuffix(".0") else prefs.getInt(key, prefs.getInt("minimum_fare", 0)).toString())
+            }
+            thresholdCard.addView(input, LinearLayout.LayoutParams(dp(82), dp(52)))
+            thresholdCard.addView(Button(this).apply {
+                text = "Save"
+                isAllCaps = false
+                setOnClickListener {
+                    if (isKm) {
+                        val value = input.text.toString().toFloatOrNull()
+                        if (value == null || value < 0.1f) Toast.makeText(this@MainActivity, "Enter valid KM", Toast.LENGTH_SHORT).show()
+                        else {
+                            prefs.edit().putFloat(key, value).apply()
+                            Toast.makeText(this@MainActivity, "$title saved: $value KM", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        val value = input.text.toString().toIntOrNull()
+                        if (value == null || value < 0) Toast.makeText(this@MainActivity, "Enter valid amount", Toast.LENGTH_SHORT).show()
+                        else {
+                            prefs.edit().putInt(key, value).apply()
+                            Toast.makeText(this@MainActivity, "$title saved: ₹$value", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }, LinearLayout.LayoutParams(dp(76), dp(48)))
+            page.addView(thresholdCard)
+        }
 
+        addThresholdCard("Vaigai Rider – Minimum KM", "Accept only trips ABOVE this drop distance", "minimum_trip_km", true)
+        addThresholdCard("Rapido – Minimum Amount (₹)", "Accept when fare is this amount or higher", "minimum_fare_rapido", false)
+        addThresholdCard("RedTaxi – Minimum Amount (₹)", "Accept when fare is this amount or higher", "minimum_fare_redtaxi", false)
+        addThresholdCard("Uber Driver – Minimum Amount (₹)", "Accept when fare is this amount or higher", "minimum_fare_uber", false)
         val appsCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(12))
@@ -225,7 +244,7 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
 
-        val note = text("Fare is not checked. Only trips above your minimum KM are eligible.", 12f, muted)
+        val note = text("Vaigai uses its own KM limit. Rapido, RedTaxi and Uber each use their own minimum fare.", 12f, muted)
         note.gravity = Gravity.CENTER
         note.setPadding(dp(8), dp(18), dp(8), 0)
         page.addView(note)
