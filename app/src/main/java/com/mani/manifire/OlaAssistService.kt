@@ -251,7 +251,6 @@ class OlaAssistService : AccessibilityService() {
         } catch (_: Exception) {
             null
         }
-        val eventText = event.text.joinToString(" ").trim().take(300)
         if (root == null) {
             return
         }
@@ -277,7 +276,6 @@ class OlaAssistService : AccessibilityService() {
         // is strictly greater than the configured KM threshold (5.0 itself is excluded).
         val eligible = if (appName == "Vaigai Rider") distanceKm != null && distanceKm > minimumKm
             else fare != null && fare >= minimumFare
-        var acceptResult = "Auto-accept: not attempted"
         if (eligible) {
             val nowElapsed = SystemClock.elapsedRealtime()
             val offerValue = if (appName == "Vaigai Rider") (distanceKm!! * 100).toInt() else (fare ?: 0)
@@ -285,15 +283,12 @@ class OlaAssistService : AccessibilityService() {
             val dropAddress = extractOfferLocation(summary, "drop")
             val key = "$packageName|$offerValue|$pickupAddress|$dropAddress"
             if (key == lastKey && nowElapsed - lastTapTime < DUPLICATE_WINDOW_MS) {
-                acceptResult = "Auto-accept: duplicate offer ignored (previous successful tap retained)"
             } else {
                 val tapped = tapAccept(acceptNode)
                 if (tapped) {
                     lastKey = key
                     lastTapTime = nowElapsed
-                    acceptResult = "Auto-accept: ACCEPT / ஏற்றுக்கொள் tapped"
                 } else {
-                    acceptResult = "Eligible offer, but ACCEPT tap failed"
                 }
             }
         } else {
