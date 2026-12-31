@@ -267,7 +267,13 @@ class OlaAssistService : AccessibilityService() {
 
         val fare = findFareAmount(summary)
         val distanceKm = if (appName == "Vaigai Rider") RideRules.tripKm(summary) else findDistanceKm(summary)
-        val minimumFare = prefs.getInt("minimum_fare", 0).coerceAtLeast(0)
+        val farePreferenceKey = when (appName) {
+            "Rapido" -> "minimum_fare_rapido"
+            "RedTaxi" -> "minimum_fare_redtaxi"
+            "Uber" -> "minimum_fare_uber"
+            else -> "minimum_fare"
+        }
+        val minimumFare = prefs.getInt(farePreferenceKey, prefs.getInt("minimum_fare", 0)).coerceAtLeast(0)
         val minimumKm = prefs.getFloat("minimum_trip_km", 5f).coerceAtLeast(0.1f)
         // Vaigai Rider: read the visible offer text and qualify only when DROP distance
         // is strictly greater than the configured KM threshold (5.0 itself is excluded).
