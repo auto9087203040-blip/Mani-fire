@@ -218,6 +218,14 @@ class OlaAssistService : AccessibilityService() {
         // Bubble refresh is handled by the preference listener; do not spend time
         // updating the overlay for every accessibility event.
         if (!prefs.getBoolean("monitor_on", false) || event == null) return
+        // Ignore high-volume events that do not represent a changed offer/window.
+        when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED,
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+            AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED,
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> Unit
+            else -> return
+        }
 
         // Only the four supported driver apps are monitored; Ola is excluded.
         val packageName = event.packageName?.toString() ?: return
@@ -239,7 +247,9 @@ class OlaAssistService : AccessibilityService() {
         // Never read Mani Fire's own foreground screen. Read only a window owned by
         // the driver app that raised this event, and require a real Accept control.
         val root = try {
-            windows.firstOrNull { window ->
+            val active = rootInActiveWindow
+            if (active?.packageName?.toString() == packageName) active
+            else windows.firstOrNull { window ->
                 try { window.root?.packageName?.toString() == packageName } catch (_: Exception) { false }
             }?.root
         } catch (_: Exception) {
@@ -354,12 +364,12 @@ class OlaAssistService : AccessibilityService() {
         node.text?.let { out.append(it).append(' ') }
         node.contentDescription?.let { out.append(it).append(' ') }
 
-        val label = buildString {
-            node.text?.toString()?.let { append(it).append(' ') }
-            node.contentDescription?.toString()?.let { append(it) }
-        }.trim()
+        val nodeText = node.text?.toString().orEmpty()
+        val nodeDescription = node.contentDescription?.toString().orEmpty()
+        val label = if (nodeText.isNotEmpty() && nodeDescription.isNotEmpty())
+            "$nodeText $nodeDescription" else nodeText + nodeDescription
         var found: AccessibilityNodeInfo? =
-            if (label.isNotEmpty() && RideRules.isAcceptLabel(label)) node else null
+            if (label.isNotBlank() && RideRules.isAcceptLabel(label)) node else null
 
         for (i in 0 until node.childCount) {
             val child = try { node.getChild(i) } catch (_: Exception) { null }
@@ -495,5 +505,28 @@ class OlaAssistService : AccessibilityService() {
         bubble = null
         bubbleParams = null
         super.onDestroy()
+    }
+}
+ 
+/**
+ * Optional notification reader. Android requires the user to enable Notification Access
+ * manually. This service only reads posted notification text; it cannot alter or reply
+ * to driver-app notifications and does not bypass the visible-screen Accept check.
+ */
+class RideNotificationListenerService : android.service.notification.NotificationListenerService() {
+    override fun onNotificationPosted(sbn: android.service.notification.StatusBarNotification?) {
+        if (sbn == null || sbn.packageName !in RideRules.allowedPackages) return
+        val extras = sbn.notification.extras ?: return
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+            ?.takeIf { it.isNotBlank() }
+            ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val combined = listOf(title, text).filter { it.isNotBlank() }.joinToString(" ").take(700)
+        if (combined.isBlank()) return
+        getSharedPreferences("mani_fire", MODE_PRIVATE).edit()
+            .putString("last_driver_notification_package", sbn.packageName)
+            .putString("last_driver_notification_text", combined)
+            .putLong("last_driver_notification_time", System.currentTimeMillis())
+            .apply()
     }
 }
