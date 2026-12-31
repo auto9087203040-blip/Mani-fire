@@ -304,7 +304,7 @@ class OlaAssistService : AccessibilityService() {
                 val tapped = tapAccept(acceptNode)                if (tapped) {
                     lastKey = key
                     lastTapTime = nowElapsed
-                    announceAcceptedRide(fare, distanceKm)
+                    announceAcceptedRide(fare, summary)
                 } else {
                 }
             }
@@ -403,12 +403,36 @@ class OlaAssistService : AccessibilityService() {
         }
     }
 
-    private fun announceAcceptedRide(fare: Int?, distanceKm: Float?) {
-        val amountText = fare?.let { "$it rupees" } ?: "fare not detected"
-        val distanceText = distanceKm?.let {
-            String.format(Locale.US, "%.2f", it).trimEnd('0').trimEnd('.') + " kilometers"
-        } ?: "distance not detected"
-        val message = "Ride accepted. Amount $amountText. Distance $distanceText."
+    private fun findLabeledDistanceKm(source: String, label: String): Float? {
+        val number = "([0-9]+(?:\\.[0-9]+)?)"
+        val km = "\\s*(?:km|kms|கி\\.?மீ\\.?|கிலோமீட்டர்)\\b?"
+        val patterns = if (label == "pickup") {
+            listOf(
+                Regex("(?:pickup|pick\\s*up)\\s*(?:distance)?\\s*[:\\-]?\\s*$number$km", RegexOption.IGNORE_CASE),
+                Regex("$number$km\\s*(?:pickup|pick\\s*up)", RegexOption.IGNORE_CASE)
+            )
+        } else {
+            listOf(
+                Regex("(?:drop|destination|trip)\\s*(?:distance)?\\s*[:\\-]?\\s*$number$km", RegexOption.IGNORE_CASE),
+                Regex("$number$km\\s*(?:drop|destination|trip)", RegexOption.IGNORE_CASE)
+            )
+        }
+        return patterns.firstNotNullOfOrNull { it.find(source)?.groupValues?.getOrNull(1)?.toFloatOrNull() }
+    }
+
+    private fun formatSpokenKm(value: Float): String =
+        String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.') + " kilometers"
+
+    private fun announceAcceptedRide(fare: Int?, offerText: String) {
+        val parts = mutableListOf("Ride accepted.")
+        fare?.let { parts.add("Amount \${it} rupees.") }
+        findLabeledDistanceKm(offerText, "pickup")?.let {
+            parts.add("Pickup \${formatSpokenKm(it)}.")
+        }
+        findLabeledDistanceKm(offerText, "drop")?.let {
+            parts.add("Drop \${formatSpokenKm(it)}.")
+        }
+        val message = parts.joinToString(" ")
         val engine = textToSpeech
         if (engine == null || !ttsReady) {
             pendingAnnouncement = message
