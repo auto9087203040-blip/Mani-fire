@@ -20,6 +20,8 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import android.widget.Toast
+import android.speech.tts.TextToSpeech
+import java.util.Locale
 
 
 object RideRules {
@@ -72,6 +74,9 @@ class OlaAssistService : AccessibilityService() {
     private var windowManager: WindowManager? = null
     private var bubble: TextView? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
+    private var textToSpeech: TextToSpeech? = null
+    private var ttsReady = false
+    private var pendingAnnouncement: String? = null
     private val prefsListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "monitor_on") refreshBubble()
     }
@@ -90,6 +95,7 @@ class OlaAssistService : AccessibilityService() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        initializeVoiceAnnouncements()
         refreshBubble()
     }
 
@@ -97,8 +103,7 @@ class OlaAssistService : AccessibilityService() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !Settings.canDrawOverlays(this)) return
         if (bubble != null) return
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val bubbleSize = (84 * resources.displayMetrics.density).toInt()
-        val view = TextView(this).apply {
+        val bubbleSize = (84 * resources.displayMetrics.density).toInt()        val view = TextView(this).apply {
             text = "🛺\nOFF"
             textSize = 17f
             gravity = Gravity.CENTER
@@ -197,7 +202,6 @@ class OlaAssistService : AccessibilityService() {
             bubbleParams = null
             return
         }
-
         if (bubble == null) createBubbleIfAllowed()
         bubble?.apply {
             text = "🛺\nON"
@@ -297,10 +301,10 @@ class OlaAssistService : AccessibilityService() {
             if (!goHomeMatch) return
             if (key == lastKey && nowElapsed - lastTapTime < DUPLICATE_WINDOW_MS) {
             } else {
-                val tapped = tapAccept(acceptNode)
-                if (tapped) {
+                val tapped = tapAccept(acceptNode)                if (tapped) {
                     lastKey = key
                     lastTapTime = nowElapsed
+                    announceAcceptedRide(fare, distanceKm)
                 } else {
                 }
             }
@@ -377,6 +381,43 @@ class OlaAssistService : AccessibilityService() {
         return pattern.find(source)?.groupValues?.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ") ?: ""
     }
 
+    private fun initializeVoiceAnnouncements() {
+        if (textToSpeech != null) return
+        textToSpeech = TextToSpeech(this) { status ->
+            val engine = textToSpeech ?: return@TextToSpeech
+            if (status == TextToSpeech.SUCCESS) {
+                var languageResult = engine.setLanguage(Locale.US)
+                if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+                    languageResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    languageResult = engine.setLanguage(Locale.ENGLISH)
+                }
+                ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                    languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+                if (ttsReady) {
+                    pendingAnnouncement?.let { message ->
+                        engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "mani-fire-ride-accepted")
+                        pendingAnnouncement = null
+                    }
+                }
+            }
+        }
+    }
+
+    private fun announceAcceptedRide(fare: Int?, distanceKm: Float?) {
+        val amountText = fare?.let { "$it rupees" } ?: "fare not detected"
+        val distanceText = distanceKm?.let {
+            String.format(Locale.US, "%.2f", it).trimEnd('0').trimEnd('.') + " kilometers"
+        } ?: "distance not detected"
+        val message = "Ride accepted. Amount $amountText. Distance $distanceText."
+        val engine = textToSpeech
+        if (engine == null || !ttsReady) {
+            pendingAnnouncement = message
+            if (engine == null) initializeVoiceAnnouncements()
+            return
+        }
+        engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "mani-fire-ride-accepted")
+    }
+
     private fun sendOfferAlert(amount: Int) {
         val manager = getSystemService(NotificationManager::class.java)
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
@@ -417,13 +458,17 @@ class OlaAssistService : AccessibilityService() {
 
     override fun onInterrupt() = Unit
 
-    override fun onDestroy() {
-        prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+    override fun onDestroy() {        prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         try {
             bubble?.let { windowManager?.removeView(it) }
         } catch (_: Exception) { }
         bubble = null
         bubbleParams = null
+        textToSpeech?.stop()
+        textToSpeech?.shutdown()
+        textToSpeech = null
+        ttsReady = false
+        pendingAnnouncement = null
         super.onDestroy()
     }
 }
