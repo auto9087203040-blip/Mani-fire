@@ -300,10 +300,17 @@ class OlaAssistService : AccessibilityService() {
         val eligible = if (appName == "Vaigai Rider") distanceKm != null && distanceKm > minimumKm
             else fare != null && fare >= minimumFare
         val goHomeEnabled = prefs.getBoolean("go_home_enabled", false)
-        val goHomeAreas = prefs.getString("go_home_areas", "").orEmpty()
+        val savedAreaNames = prefs.getString("go_home_area_names", null)
+            ?: prefs.getString("go_home_areas", "").orEmpty()
+        val enabledGoHomeAreas = savedAreaNames
             .split(Regex("[,;\\n]+"))
-            .map { it.trim().lowercase(java.util.Locale.ROOT) }
+            .map { it.trim() }
             .filter { it.isNotBlank() }
+            .filter { area ->
+                val areaKey = "go_home_area_enabled_" + area.lowercase(Locale.ROOT)
+                    .replace(Regex("[^a-z0-9]+"), "_").trim('_')
+                prefs.getBoolean(areaKey, true)
+            }
         if (eligible) {
             val nowElapsed = SystemClock.elapsedRealtime()
             val offerValue = if (appName == "Vaigai Rider") (distanceKm!! * 100).toInt() else (fare ?: 0)
