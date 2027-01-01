@@ -192,7 +192,7 @@ class MainActivity : Activity() {
         addAppCheck("Vaigai Rider auto-accept ON / OFF", "vaigai_rider_enabled")
         page.addView(appsCard)
 
-        // Go Home filters rides by destination/drop area only. Pickup is never used.
+        // Go Home filters rides by destination/drop area only. Each destination has its own switch.
         val goHomeCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
@@ -201,8 +201,8 @@ class MainActivity : Activity() {
             lp.bottomMargin = dp(12)
             layoutParams = lp
         }
-        goHomeCard.addView(text("Go Home", 18f, ink, true))
-        goHomeCard.addView(text("Only accept rides whose DROP / destination matches one of these areas. Pickup location is ignored.", 12f, muted))
+        goHomeCard.addView(text("Go Home Areas", 18f, ink, true))
+        goHomeCard.addView(text("Only the DROP / destination is checked. Pickup location is ignored. Turn on Go Home, then enable the destinations you want.", 12f, muted))
         val goHomeToggle = CheckBox(this).apply {
             text = "Go Home ON / OFF"
             textSize = 15f
@@ -214,25 +214,92 @@ class MainActivity : Activity() {
             }
         }
         goHomeCard.addView(goHomeToggle)
-        val goHomeAreasInput = EditText(this).apply {
-            hint = "Enter drop areas separated by commas"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            minLines = 2
-            gravity = Gravity.TOP or Gravity.START
-            setText(prefs.getString("go_home_areas", "").orEmpty())
+
+        val areaList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        goHomeCard.addView(areaList)
+        val areaInput = EditText(this).apply {
+            hint = "Enter new drop area"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setSingleLine(true)
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = rounded(paleGreen, 14)
         }
-        goHomeCard.addView(goHomeAreasInput, LinearLayout.LayoutParams(-1, -2))
-        goHomeCard.addView(actionButton("Save Go Home drop areas") {
-            val areas = goHomeAreasInput.text.toString().trim()
-            if (areas.isBlank()) {
-                Toast.makeText(this@MainActivity, "Enter at least one drop area", Toast.LENGTH_SHORT).show()
-            } else {
-                prefs.edit().putString("go_home_areas", areas).apply()
-                Toast.makeText(this@MainActivity, "Go Home drop areas saved", Toast.LENGTH_SHORT).show()
+        fun areaPrefKey(area: String): String =
+            "go_home_area_enabled_" + area.trim().lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_')
+        fun readAreas(): MutableList<String> {
+            val saved = prefs.getString("go_home_area_names", null)
+            val source = saved ?: prefs.getString("go_home_areas", "").orEmpty()
+            val parsed = source.split(Regex("[,;\\n]+")).map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase(java.util.Locale.ROOT) }.toMutableList()
+            if (parsed.isEmpty()) parsed.addAll(listOf("villapuram", "Avaniyapuram", "TVS nagar", "jeeva nagar", "madura college", "palanganatham", "Dmart", "airport madurai"))
+            return parsed
+        }
+        fun saveAreas(areas: List<String>) {
+            prefs.edit().putString("go_home_area_names", areas.joinToString("\\n")).apply()
+        }
+        fun renderAreas() {
+            areaList.removeAllViews()
+            val areas = readAreas()
+            saveAreas(areas)
+            areas.forEach { area ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(10), dp(5), dp(6), dp(5))
+                    background = rounded(paleGreen, 14)
+                    val lp = LinearLayout.LayoutParams(-1, -2)
+                    lp.topMargin = dp(7)
+                    layoutParams = lp
+                }
+                val enabled = CheckBox(this).apply {
+                    text = area
+                    textSize = 15f
+                    setTextColor(ink)
+                    isChecked = prefs.getBoolean(areaPrefKey(area), true)
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    setOnCheckedChangeListener { _, checked ->
+                        prefs.edit().putBoolean(areaPrefKey(area), checked).apply()
+                        Toast.makeText(this@MainActivity, "$area " + if (checked) "ON" else "OFF", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                val delete = Button(this).apply {
+                    text = "Delete"
+                    isAllCaps = false
+                    setTextColor(Color.rgb(180, 55, 45))
+                    setOnClickListener {
+                        saveAreas(readAreas().filterNot { it.equals(area, ignoreCase = true) })
+                        renderAreas()
+                    }
+                }
+                row.addView(enabled)
+                row.addView(delete, LinearLayout.LayoutParams(dp(82), dp(44)))
+                areaList.addView(row)
             }
-        })
+        }
+        renderAreas()
+        val addRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        addRow.addView(areaInput, LinearLayout.LayoutParams(0, dp(52), 1f))
+        addRow.addView(Button(this).apply {
+            text = "Add"
+            isAllCaps = false
+            setOnClickListener {
+                val newArea = areaInput.text.toString().trim()
+                if (newArea.isBlank()) {
+                    Toast.makeText(this@MainActivity, "Enter a drop area", Toast.LENGTH_SHORT).show()
+                } else if (readAreas().any { it.equals(newArea, ignoreCase = true) }) {
+                    Toast.makeText(this@MainActivity, "Area already exists", Toast.LENGTH_SHORT).show()
+                } else {
+                    val updated = readAreas().apply { add(newArea) }
+                    saveAreas(updated)
+                    prefs.edit().putBoolean(areaPrefKey(newArea), true).apply()
+                    areaInput.text.clear()
+                    renderAreas()
+                }
+            }
+        }, LinearLayout.LayoutParams(dp(82), dp(52)).apply { leftMargin = dp(8) })
+        goHomeCard.addView(addRow)
         page.addView(goHomeCard)
 
         val logsCard = LinearLayout(this).apply {
