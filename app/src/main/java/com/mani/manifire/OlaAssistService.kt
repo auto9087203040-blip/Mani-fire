@@ -320,8 +320,8 @@ class OlaAssistService : AccessibilityService() {
             // Pickup is never used; unknown drop text fails safely.
             val goHomeMatch = !goHomeEnabled || (
                 dropAddress.isNotBlank() &&
-                goHomeAreas.isNotEmpty() &&
-                goHomeAreas.any { area -> dropAddress.lowercase(java.util.Locale.ROOT).contains(area) }
+                enabledGoHomeAreas.isNotEmpty() &&
+                enabledGoHomeAreas.any { area -> dropAddress.lowercase(Locale.ROOT).contains(area.lowercase(Locale.ROOT)) }
             )
             val key = "$packageName|$offerValue|$pickupAddress|$dropAddress"
             if (!goHomeMatch) return
