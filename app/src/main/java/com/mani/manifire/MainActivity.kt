@@ -228,9 +228,10 @@ class MainActivity : Activity() {
             "go_home_area_enabled_" + area.trim().lowercase(java.util.Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_").trim('_')
         fun readAreas(): MutableList<String> {
             val saved = prefs.getString("go_home_area_names", null)
-            val source = saved ?: prefs.getString("go_home_areas", "").orEmpty()
+            val legacy = prefs.getString("go_home_areas", "").orEmpty()
+            val source = saved ?: legacy
             val parsed = source.split(Regex("[,;\\n]+")).map { it.trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase(java.util.Locale.ROOT) }.toMutableList()
-            if (parsed.isEmpty()) parsed.addAll(listOf("villapuram", "Avaniyapuram", "TVS nagar", "jeeva nagar", "madura college", "palanganatham", "Dmart", "airport madurai"))
+            if (saved == null && parsed.isEmpty()) parsed.addAll(listOf("villapuram", "Avaniyapuram", "TVS nagar", "jeeva nagar", "madura college", "palanganatham", "Dmart", "airport madurai"))
             return parsed
         }
         fun saveAreas(areas: List<String>) {
