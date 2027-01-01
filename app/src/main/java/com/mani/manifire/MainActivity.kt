@@ -235,7 +235,7 @@ class MainActivity : Activity() {
             return parsed
         }
         fun saveAreas(areas: List<String>) {
-            prefs.edit().putString("go_home_area_names", areas.joinToString("\\n")).apply()
+            prefs.edit().putString("go_home_area_names", areas.joinToString("\n")).apply()
         }
         fun renderAreas() {
             areaList.removeAllViews()
