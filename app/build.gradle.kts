@@ -13,7 +13,7 @@ android {
         applicationId = "com.mani.manifire"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
+        versionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toInt() ?: 3
         versionName = "1.2"
     }
 
