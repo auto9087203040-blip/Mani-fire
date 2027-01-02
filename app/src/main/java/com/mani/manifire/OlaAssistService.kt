@@ -106,7 +106,7 @@ object RideRules {
     }
 
     private val acceptLabel = Regex(
-        """^(?:ஏற்றுக்கொள்|(?:accept|i'?m interested|confirm|match)(?![a-z]))""",
+        """^(?:ஏற்றுக்கொள்|(?:accept|i(?:'?m|\s+am)\s+interested|tap\s+to\s+accept|confirm|match)(?![a-z]))""",
         RegexOption.IGNORE_CASE
     )
 
@@ -314,7 +314,7 @@ class OlaAssistService : AccessibilityService() {
         // One tree pass collects offer text and locates the Accept control together.
         val details = StringBuilder(256)
         val acceptNode = scanOfferTree(root, details, 0)
-        val summary = details.toString().trim().replace(Regex("\\s+"), " ").take(700)
+        val summary = details.toString().trim().replace(Regex("\\s+"), " ").take(2000)
         if (acceptNode == null) return
 
         val fare = findFareAmount(summary)
@@ -381,16 +381,15 @@ class OlaAssistService : AccessibilityService() {
         out: StringBuilder,
         depth: Int
     ): AccessibilityNodeInfo? {
-        if (node == null || depth > 20) return null
+        if (node == null || depth > 35) return null
         node.text?.let { out.append(it).append(' ') }
         node.contentDescription?.let { out.append(it).append(' ') }
 
         val nodeText = node.text?.toString().orEmpty()
         val nodeDescription = node.contentDescription?.toString().orEmpty()
-        val label = if (nodeText.isNotEmpty() && nodeDescription.isNotEmpty())
-            "$nodeText $nodeDescription" else nodeText + nodeDescription
-        var found: AccessibilityNodeInfo? =
-            if (label.isNotBlank() && RideRules.isAcceptLabel(label)) node else null
+        val matched = (nodeText.isNotBlank() && RideRules.isAcceptLabel(nodeText)) ||
+            (nodeDescription.isNotBlank() && RideRules.isAcceptLabel(nodeDescription))
+        var found: AccessibilityNodeInfo? = if (matched) node else null
 
         for (i in 0 until node.childCount) {
             val child = try { node.getChild(i) } catch (_: Exception) { null }
@@ -535,9 +534,12 @@ class OlaAssistService : AccessibilityService() {
     }
 
     private fun findFareAmount(source: String): Int? {
-        // The first rupee amount is the displayed trip fare; later amounts may be per-km rates.
-        val regex = Regex("(?:₹|Rs\\.?\\s*|INR\\s*)([0-9]{2,5})", RegexOption.IGNORE_CASE)
-        return regex.find(source)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        // Skip surge bonuses ("+₹25") and per-km rates ("₹12/km") so the displayed trip fare is used.
+        val regex = Regex("""(\+\s*)?(?:₹\s*|Rs\.?\s*|INR\s*)([0-9]{2,5})(?:\s*/\s*km\b)?""", RegexOption.IGNORE_CASE)
+        val perKm = Regex("""/\s*km\b""", RegexOption.IGNORE_CASE)
+        return regex.findAll(source)
+            .firstOrNull { m -> m.groupValues[1].isEmpty() && !perKm.containsMatchIn(m.value) }
+            ?.groupValues?.getOrNull(2)?.toIntOrNull()
     }
 
     override fun onInterrupt() = Unit
