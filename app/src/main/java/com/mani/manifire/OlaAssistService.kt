@@ -26,17 +26,56 @@ import java.util.Locale
 
 object RideLogStore {
     private const val MAX_ENTRIES = 100
+    private val entrySeparator = Regex("""\\n|\r?\n""")
+    private val rideEntryPattern = Regex(
+        """^(?:\[([^\]]+)\]\s*)?([^|]+?)\s*\|\s*(?:Fare=|Amount:\s*)([^|]+?)\s*\|\s*(?:Distance=|KM:\s*)([^|]+?)(?:\s*\|.*)?$"""
+    )
+
+    fun formatKm(value: Float): String =
+        String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.') + " km"
+
+    fun formatAcceptedRide(appName: String, fare: Int?, distanceKm: Float?): String {
+        val fareText = fare?.let { "₹$it" } ?: "N/A"
+        val distanceText = distanceKm?.let { formatKm(it) } ?: "N/A"
+        return "$appName | Amount: $fareText | KM: $distanceText"
+    }
+
+    private fun normalizeRideEntry(entry: String): String? {
+        val match = rideEntryPattern.matchEntire(entry.trim()) ?: return null
+        val timestamp = match.groupValues[1].trim()
+        val appName = match.groupValues[2].trim()
+        val fareText = match.groupValues[3].trim()
+        val distanceText = match.groupValues[4].trim()
+            .replace(Regex("""\.0+(?=\s*km\b)""", RegexOption.IGNORE_CASE), "")
+        val body = "$appName | Amount: $fareText | KM: $distanceText"
+        return if (timestamp.isNotEmpty()) "[$timestamp] $body" else body
+    }
+
     fun add(context: android.content.Context, key: String, message: String) {
         val prefs = context.getSharedPreferences("mani_fire", android.content.Context.MODE_PRIVATE)
-        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(java.util.Date())
         synchronized(this) {
-            val entries = prefs.getString(key, "").orEmpty().split("\\n").filter { it.isNotBlank() }.toMutableList()
+            val rawEntries = prefs.getString(key, "").orEmpty()
+                .split(entrySeparator)
+                .filter { it.isNotBlank() }
+            val entries = if (key == "ride_log") {
+                rawEntries.mapNotNull { normalizeRideEntry(it) }.toMutableList()
+            } else {
+                rawEntries.toMutableList()
+            }
             entries.add(0, "[$stamp] $message")
-            prefs.edit().putString(key, entries.take(MAX_ENTRIES).joinToString("\\n")).apply()
+            prefs.edit().putString(key, entries.take(MAX_ENTRIES).joinToString("\n")).apply()
         }
     }
-    fun read(context: android.content.Context, key: String): String =
-        context.getSharedPreferences("mani_fire", android.content.Context.MODE_PRIVATE).getString(key, "").orEmpty()
+
+    fun read(context: android.content.Context, key: String): String {
+        val entries = context.getSharedPreferences("mani_fire", android.content.Context.MODE_PRIVATE)
+            .getString(key, "").orEmpty()
+            .split(entrySeparator)
+            .filter { it.isNotBlank() }
+        val cleaned = if (key == "ride_log") entries.mapNotNull { normalizeRideEntry(it) } else entries
+        return cleaned.joinToString("\n")
+    }
 }
 
 object RideRules {
@@ -271,19 +310,12 @@ class OlaAssistService : AccessibilityService() {
         } catch (_: Exception) {
             null
         }
-        if (root == null) {
-            RideLogStore.add(this, "missed_accept_debug_log", "$appName | Active ride screen unavailable | package=$packageName")
-            return
-        }
+        if (root == null) return
         // One tree pass collects offer text and locates the Accept control together.
         val details = StringBuilder(256)
         val acceptNode = scanOfferTree(root, details, 0)
         val summary = details.toString().trim().replace(Regex("\\s+"), " ").take(700)
-        if (acceptNode == null) {
-            RideLogStore.add(this, "missed_accept_debug_log",
-                "$appName | Accept control not found | ${details.toString().trim().replace(Regex("\\s+"), " ").take(350)}")
-            return
-        }
+        if (acceptNode == null) return
 
         val fare = findFareAmount(summary)
         val distanceKm = if (appName == "Vaigai Rider") RideRules.tripKm(summary) else findDistanceKm(summary)
@@ -332,11 +364,8 @@ class OlaAssistService : AccessibilityService() {
                     lastKey = key
                     lastTapTime = nowElapsed
                     RideLogStore.add(this, "ride_log",
-                        "$appName | Fare=${fare?.let { "₹$it" } ?: "N/A"} | Distance=${distanceKm?.let { "$it km" } ?: "N/A"} | $summary")
+                        RideLogStore.formatAcceptedRide(appName, fare, distanceKm))
                     announceAcceptedRide(fare, summary)
-                } else {
-                    RideLogStore.add(this, "missed_accept_debug_log",
-                        "$appName | Accept tap failed | Fare=${fare?.let { "₹$it" } ?: "N/A"} | Distance=${distanceKm?.let { "$it km" } ?: "N/A"} | $summary")
                 }
             }
         }

@@ -42,6 +42,9 @@ class MainActivity : Activity() {
         if (!prefs.getBoolean("fare_manual_setup_done", false)) {
             prefs.edit().putInt("minimum_fare", 0).putBoolean("fare_manual_setup_done", true).apply()
         }
+        if (prefs.contains("missed_accept_debug_log")) {
+            prefs.edit().remove("missed_accept_debug_log").apply()
+        }
         buildScreen()
         refreshState()
     }
@@ -173,23 +176,47 @@ class MainActivity : Activity() {
         }
         appsCard.addView(text("Apps to monitor", 17f, ink, true))
         appsCard.addView(text("Choose which driver apps Mani Fire should read.", 12f, muted))
-        fun addAppCheck(label: String, key: String) {
-            val check = CheckBox(this).apply {
-                text = label
-                textSize = 15f
-                setTextColor(ink)
-                isChecked = prefs.getBoolean(key, true)
-                setOnCheckedChangeListener { _, checked ->
-                    prefs.edit().putBoolean(key, checked).apply()
-                }
+        fun addAppToggle(label: String, key: String) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(8), dp(8), dp(8))
+                val lp = LinearLayout.LayoutParams(-1, -2)
+                lp.topMargin = dp(8)
+                layoutParams = lp
             }
-            appsCard.addView(check)
+            val labelView = text(label, 15f, ink, true).apply {
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            val toggleBtn = Button(this).apply {
+                isAllCaps = false
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+            }
+            fun applyState(enabled: Boolean) {
+                row.background = rounded(if (enabled) paleGreen else Color.rgb(241, 244, 242), 14)
+                labelView.setTextColor(if (enabled) ink else muted)
+                toggleBtn.text = if (enabled) "ON" else "OFF"
+                toggleBtn.background = rounded(if (enabled) green else Color.rgb(125, 135, 129), 20)
+            }
+            applyState(prefs.getBoolean(key, true))
+            val flip = {
+                val next = !prefs.getBoolean(key, true)
+                prefs.edit().putBoolean(key, next).apply()
+                applyState(next)
+                Toast.makeText(this@MainActivity, "$label " + if (next) "ON" else "OFF", Toast.LENGTH_SHORT).show()
+            }
+            toggleBtn.setOnClickListener { flip() }
+            row.setOnClickListener { flip() }
+            row.addView(labelView)
+            row.addView(toggleBtn, LinearLayout.LayoutParams(dp(78), dp(40)))
+            appsCard.addView(row)
         }
-        addAppCheck("Rapido Captain", "app_rapido")
-        addAppCheck("RedTaxi Driver", "app_redtaxi")
-        addAppCheck("Uber Driver", "app_uber")
-        addAppCheck("Vaigai Rider app", "app_vaigai")
-        addAppCheck("Vaigai Rider auto-accept ON / OFF", "vaigai_rider_enabled")
+        addAppToggle("Rapido Captain", "app_rapido")
+        addAppToggle("RedTaxi Driver", "app_redtaxi")
+        addAppToggle("Uber Driver", "app_uber")
+        addAppToggle("Vaigai Rider", "app_vaigai")
         page.addView(appsCard)
 
         // Go Home filters rides by destination/drop area only. Each destination has its own switch.
@@ -311,10 +338,9 @@ class MainActivity : Activity() {
             lp.bottomMargin = dp(12)
             layoutParams = lp
         }
-        logsCard.addView(text("Ride Logs", 18f, ink, true))
-        logsCard.addView(text("Review accepted rides and diagnose offers that could not be accepted.", 12f, muted))
-        logsCard.addView(actionButton("Ride Log") { showLogDialog("Ride Log", "ride_log") })
-        logsCard.addView(actionButton("Missed Accept Debug Log") { showLogDialog("Missed Accept Debug Log", "missed_accept_debug_log") })
+        logsCard.addView(text("Ride Log", 18f, ink, true))
+        logsCard.addView(text("Accepted rides with amount (₹) and kilometers (km).", 12f, muted))
+        logsCard.addView(actionButton("View Ride Log") { showLogDialog("Ride Log", "ride_log") })
         page.addView(logsCard)
 
         val accessCard = LinearLayout(this).apply {
